@@ -67,6 +67,7 @@ struct AppearanceSettingsPage {
   @State backgroundMessage: string = '';
   @State fontMessage: string = '';
   @State availableFonts: string[] = [];
+  private uploadingFont: boolean = false;
 
   aboutToAppear(): void {
     FeedbackLogService.setCurrentPage('外观设置页');
@@ -169,7 +170,53 @@ struct AppearanceSettingsPage {
     });
   }
 
+  private async copyFont(sourceUri: string, dir: string): Promise<string> {
+    let srcFile: fs.File;
+    try {
+      srcFile = await fs.open(sourceUri, fs.OpenMode.READ_ONLY);
+    } catch (openErr) {
+      this.fontMessage = '无法读取所选字体文件';
+      return '';
+    }
+    try {
+      let fileName: string = srcFile.name;
+      if (fileName.length === 0) {
+        try {
+          const rawName: string = sourceUri.split('/').pop() ?? '';
+          fileName = decodeURIComponent(rawName);
+        } catch (nameErr) {
+          this.fontMessage = '无法识别字体文件名';
+          return '';
+        }
+      }
+      const lowerName: string = fileName.toLowerCase();
+      if (!lowerName.endsWith('.ttf') && !lowerName.endsWith('.otf')) {
+        this.fontMessage = '仅支持 ttf / otf 字体文件';
+        return '';
+      }
+      if (!(await fs.access(dir))) {
+        await fs.mkdir(dir);
+      }
+      const ext: string = lowerName.endsWith('.ttf') ? '.ttf' : '.otf';
+      const base: string = fileName.substring(0, fileName.length - 4);
+      let targetName: string = fileName;
+      let index: number = 1;
+      while (await fs.access(`${dir}/${targetName}`)) {
+        targetName = `${base}_${index}${ext}`;
+        index++;
+      }
+      await fs.copyFile(srcFile.fd, `${dir}/${targetName}`);
+      return targetName;
+    } finally {
+      await fs.close(srcFile);
+    }
+  }
+
   async uploadFont(): Promise<void> {
+    if (this.uploadingFont) {
+      return;
+    }
+    this.uploadingFont = true;
     try {
       const context = getContext(this) as common.UIAbilityContext;
       const documentPicker = new picker.DocumentViewPicker(context);
@@ -180,68 +227,18 @@ struct AppearanceSettingsPage {
       if (result.length === 0) {
         return;
       }
-      const sourceUri = result[0];
-      let srcFile: fs.File | undefined = undefined;
-      let fileName = '';
-      try {
-        srcFile = fs.openSync(sourceUri, fs.OpenMode.READ_ONLY);
-        fileName = srcFile.name;
-      } catch (openErr) {
-        this.fontMessage = '无法读取所选字体文件';
+      const dir: string = this.fontDir();
+      const targetName: string = await this.copyFont(result[0], dir);
+      if (targetName.length === 0) {
         return;
       }
-      if (fileName.length === 0) {
-        try {
-          const rawName = sourceUri.split('/').pop() ?? '';
-          fileName = decodeURIComponent(rawName);
-        } catch (nameErr) {
-          this.fontMessage = '无法识别字体文件名';
-          return;
-        }
-      }
-      if (srcFile === undefined) {
-        this.fontMessage = '无法读取所选字体文件';
-        return;
-      }
-      const lowerName = fileName.toLowerCase();
-      if (!lowerName.endsWith('.ttf') && !lowerName.endsWith('.otf')) {
-        fs.closeSync(srcFile);
-        this.fontMessage = '仅支持 ttf / otf 字体文件';
-        return;
-      }
-      const dir = this.fontDir();
-      if (!fs.accessSync(dir)) {
-        fs.mkdirSync(dir);
-      }
-      const ext = lowerName.endsWith('.ttf') ? '.ttf' : '.otf';
-      const base = fileName.substring(0, fileName.length - 4);
-      let targetName = fileName;
-      let index = 1;
-      while (fs.accessSync(`${dir}/${targetName}`)) {
-        targetName = `${base}_${index}${ext}`;
-        index++;
-      }
-      const targetPath = `${dir}/${targetName}`;
-      const dstFile = fs.openSync(targetPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      try {
-        const buffer = new ArrayBuffer(1024 * 1024);
-        while (true) {
-          const readLen = fs.readSync(srcFile.fd, buffer);
-          if (readLen <= 0) {
-            break;
-          }
-          fs.writeSync(dstFile.fd, buffer, { length: readLen });
-        }
-      } finally {
-        fs.closeSync(dstFile);
-        fs.closeSync(srcFile);
-      }
+      const targetPath: string = `${dir}/${targetName}`;
       const alias = targetName.substring(0, targetName.length - 4);
       try {
         text.FontCollection.getGlobalInstance().loadFontSyncWithCheck(alias, `file://${targetPath}`);
       } catch (verifyErr) {
         try {
-          fs.unlinkSync(targetPath);
+          await fs.unlink(targetPath);
         } catch (ignored) {
         }
         this.fontMessage = '字体文件无效，请上传有效的 ttf / otf 文件';
@@ -255,6 +252,8 @@ struct AppearanceSettingsPage {
       this.fontMessage = '字体上传成功';
     } catch (err) {
       this.fontMessage = '上传字体失败';
+    } finally {
+      this.uploadingFont = false;
     }
   }
 
