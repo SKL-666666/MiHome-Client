@@ -170,6 +170,14 @@ interface HomeAirerPlan {
   statusOptionValues: Object[];
 }
 
+interface SmartTemplate {
+  key: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  iconKey: string;
+}
+
 @Entry
 @Component
 struct HomePage {
@@ -340,6 +348,8 @@ struct HomePage {
   @State scenesError: string = '';
   @State sceneToggleBusyId: string = '';
   @State sceneCategory: string = 'auto';
+  /** 智能页分段：探索（官方模板灵感）/ 我的智能（场景与自动化） */
+  @State smartSegment: string = 'explore';
   @State lightsOffing: boolean = false;
   @State alerts: AlertItem[] = [];
   @State alertsLoading: boolean = false;
@@ -6184,11 +6194,183 @@ struct HomePage {
     })
   }
 
+  private smartTemplates(): SmartTemplate[] {
+    return [
+      { key: 'home', title: '回家模式', subtitle: '一到家，玄关与客厅灯光自动亮起，空调调到舒适温度', tag: '灯光 · 空调', iconKey: 'house_fill' },
+      { key: 'away', title: '离家模式', subtitle: '出门后关灯、关空调，让家电不再空转', tag: '节能 · 安防', iconKey: 'lock' },
+      { key: 'sleep', title: '晚安模式', subtitle: '睡前关灯、合上窗帘，空调切到静音', tag: '灯光 · 窗帘', iconKey: 'moon_fill' },
+      { key: 'wake', title: '早安模式', subtitle: '清晨打开窗帘、灯光渐亮，音箱播报天气', tag: '窗帘 · 音箱', iconKey: 'alarm_fill' },
+      { key: 'hot', title: '高温降温', subtitle: '温度过高时自动打开空调或风扇，保持室内凉爽', tag: '温湿度 · 空调', iconKey: 'thermometer' },
+      { key: 'dry', title: '湿度调节', subtitle: '湿度过低打开加湿器，回南天开除湿机', tag: '温湿度 · 加湿器', iconKey: 'drop_fill' },
+      { key: 'night', title: '起夜小夜灯', subtitle: '夜间起身时自动亮起柔和的小夜灯', tag: '灯光 · 传感器', iconKey: 'light' },
+      { key: 'laundry', title: '洗完提醒', subtitle: '洗衣机结束时通知提醒，并打开晾衣架', tag: '洗衣机 · 通知', iconKey: 'washer' }
+    ];
+  }
+
+  private smartTemplateIcon(key: string): Resource {
+    if (key === 'house_fill') {
+      return $r('sys.symbol.house_fill');
+    }
+    if (key === 'lock') {
+      return $r('sys.symbol.lock');
+    }
+    if (key === 'moon_fill') {
+      return $r('sys.symbol.moon_fill');
+    }
+    if (key === 'alarm_fill') {
+      return $r('sys.symbol.alarm_fill');
+    }
+    if (key === 'thermometer') {
+      return $r('sys.symbol.thermometer');
+    }
+    if (key === 'drop_fill') {
+      return $r('sys.symbol.drop_fill');
+    }
+    if (key === 'light') {
+      return $r('sys.symbol.light');
+    }
+    return $r('sys.symbol.washer');
+  }
+
+  @Builder
+  smartSegmentChip(key: string, label: string) {
+    Row() {
+      Text(label)
+        .fontFamily(this.appFontFamily(label))
+        .fontWeight(this.smartSegment === key ? FontWeight.Medium : FontWeight.Normal)
+        .fontSize(15)
+        .fontColor(this.smartSegment === key ? HwColor.accentText : HwColor.textPrimary)
+        .maxLines(1)
+    }
+    .layoutWeight(1)
+    .height(40)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(20)
+    .backgroundColor(this.smartSegment === key
+      ? HwColor.accentFill
+      : surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(this.smartSegment === key
+      ? BlurStyle.NONE
+      : cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: this.smartSegment === key ? 0 : cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(safeMaterialModifier(this.smartSegment === key
+      ? undefined
+      : buildPillSystemMaterial(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode)))
+    .onClick(() => {
+      this.smartSegment = key;
+    })
+  }
+
+  @Builder
+  smartExploreCard(item: SmartTemplate) {
+    Row({ space: 14 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph(this.smartTemplateIcon(item.iconKey))
+          .fontSize(22)
+          .fontColor([HwColor.primary])
+      }
+      .width(42)
+      .height(42)
+      .borderRadius(14)
+      .backgroundColor(HwColor.accentFill)
+
+      Column({ space: 3 }) {
+        Row({ space: 8 }) {
+          Text(item.title)
+            .fontFamily(this.appFontFamily(item.title))
+            .fontWeight(FontWeight.Medium)
+            .fontSize(16)
+            .fontColor(this.textPrimaryColor())
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(item.tag)
+            .fontFamily(this.appFontFamily(item.tag))
+            .fontWeight(this.appFontWeight())
+            .fontSize(11)
+            .fontColor(HwColor.textSecondary)
+            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+            .borderRadius(6)
+            .backgroundColor(this.isDarkMode ? '#2A2D33' : '#EEF4FB')
+            .maxLines(1)
+        }
+        .alignItems(VerticalAlign.Center)
+
+        Text(item.subtitle)
+          .fontFamily(this.appFontFamily(item.subtitle))
+          .fontWeight(this.appFontWeight())
+          .fontSize(12)
+          .fontColor(this.textSecondaryColor())
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(16)
+        .fontColor([HwColor.textSecondary])
+    }
+    .width('100%')
+    .padding(16)
+    .borderRadius(20)
+    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, true))
+    .clip(true)
+    .stateStyles({ pressed: this.overviewCardPressedStyle })
+    .onClick(() => {
+      Haptic.soft();
+      this.openSceneCreatePage();
+    })
+  }
+
+  @Builder
+  smartExploreList() {
+    Column({ space: 12 }) {
+      Text('自动化灵感 · 点击模板开始创建')
+        .fontFamily(this.appFontFamily('自动化灵感'))
+        .fontWeight(this.appFontWeight())
+        .fontSize(13)
+        .fontColor(this.textSecondaryColor())
+        .width('100%')
+        .padding({ left: 4, right: 4 })
+      ForEach(this.smartTemplates(), (item: SmartTemplate) => {
+        this.smartExploreCard(item)
+      }, (item: SmartTemplate) => item.key)
+      Text('提示：本地场景由米居本地执行，目前支持定时触发；设备状态触发（如温度过高、门窗打开）与地理围栏条件需在米家官方 App 中创建，创建后会同步到「我的智能」。')
+        .fontFamily(this.appFontFamily('提示'))
+        .fontWeight(this.appFontWeight())
+        .fontSize(12)
+        .lineHeight(18)
+        .fontColor(this.textSecondaryColor())
+        .width('100%')
+        .padding({ left: 4, right: 4, top: 4 })
+    }
+    .width('100%')
+  }
+
   @Builder
   smartTabContent() {
     Column({ space: 12 }) {
       Blank().height(this.isWideScreen ? 12 : (this.isWearable ? this.topOffset() : 4))
 
+      Row({ space: 8 }) {
+        this.smartSegmentChip('explore', '探索')
+        this.smartSegmentChip('mine', '我的智能')
+      }
+      .width('100%')
+      .padding({ left: 4, right: 4 })
+
+      if (this.smartSegment === 'explore') {
+        this.smartExploreList()
+      } else {
       Row({ space: 14 }) {
         Stack({ alignContent: Alignment.Center }) {
           SymbolGlyph($r('sys.symbol.plus_circle_fill')).fontSize(22).fontColor([HwColor.primary])
@@ -6358,6 +6540,8 @@ struct HomePage {
           .width('100%')
           .padding({ top: 40, bottom: 40 })
         }
+      }
+
       }
 
       Blank()
