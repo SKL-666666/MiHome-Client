@@ -150,6 +150,14 @@ interface TrendCandidate {
   label: string;
 }
 
+interface PurifierModeItem {
+  key: string;
+  label: string;
+  iconKind: string;
+  value: Object;
+  selected: boolean;
+}
+
 /** 管理弹窗中的本地房间选项 */
 interface ManageRoomOption {
   id: string;
@@ -186,6 +194,7 @@ export struct DeviceDetailPage {
   private scroller: Scroller = new Scroller();
   @State deviceName: string = '';
   @State sensorPageMode: boolean = false;
+  @State purifierPageMode: boolean = false;
   @State deviceIconUrl: string = '';
   @State deviceIconLoadFailed: boolean = false;
   @StorageProp('temperatureFahrenheit') temperatureFahrenheit: boolean = false;
@@ -499,6 +508,7 @@ export struct DeviceDetailPage {
       }
       this.refreshNames();
       this.sensorPageMode = this.officialSensorPage();
+      this.purifierPageMode = this.officialPurifierPage();
       if (isRouterDevice(device)) {
         this.routerDevice = device;
         if (device.did.startsWith('miwifi.')) return;
@@ -1363,6 +1373,145 @@ export struct DeviceDetailPage {
   private officialSensorPage(): boolean {
     const device = this.device;
     return device !== null && this.isTempHumiditySensor(device);
+  }
+
+  /** 官方米家同款空气净化器详情页判定 */
+  private officialPurifierPage(): boolean {
+    const device = this.device;
+    if (device === null) {
+      return false;
+    }
+    const text = `${device.model} ${device.urn} ${device.name}`.toLowerCase();
+    return text.includes('airpurifier') || text.includes('air-purifier') || text.includes('空气净化器');
+  }
+
+  private officialPurifierControl(keys: string[]): PropertyControlDescriptor | null {
+    const all: PropertyControlDescriptor[] = this.controls.concat(this.extendedControls);
+    for (let k = 0; k < keys.length; k++) {
+      const key = keys[k].toLowerCase();
+      for (let i = 0; i < all.length; i++) {
+        if (all[i].label.toLowerCase().includes(key)) {
+          return all[i];
+        }
+      }
+    }
+    return null;
+  }
+
+  private officialPurifierPower(): PropertyControlDescriptor | null {
+    const all: PropertyControlDescriptor[] = this.controls.concat(this.extendedControls);
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].isPower) {
+        return all[i];
+      }
+    }
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].type === CapabilityControlType.TOGGLE && all[i].label.includes('开关')) {
+        return all[i];
+      }
+    }
+    return null;
+  }
+
+  private officialPurifierPowerOn(): boolean {
+    const control = this.officialPurifierPower();
+    if (control === null) {
+      return false;
+    }
+    return switchState(this.getValue(control)) === true;
+  }
+
+  private officialPurifierMode(): PropertyControlDescriptor | null {
+    return this.officialPurifierControl(['模式']);
+  }
+
+  private officialPurifierModes(): PurifierModeItem[] {
+    const result: PurifierModeItem[] = [];
+    const control = this.officialPurifierMode();
+    if (control === null) {
+      return result;
+    }
+    const current = this.getValue(control);
+    const count = Math.min(control.options.length, control.optionValues.length);
+    for (let i = 0; i < count && i < 4; i++) {
+      const raw = control.options[i];
+      const lower = raw.toLowerCase();
+      const label = lower.includes('auto') || raw.includes('自动') ? '自动' :
+        (raw.includes('睡眠') || lower.includes('sleep') || raw.includes('静音')) ? '睡眠' :
+          (raw.includes('最爱') || raw.includes('收藏') || lower.includes('favorite')) ? '最爱' :
+            (raw.includes('手动') || lower.includes('manual')) ? '手动' : raw;
+      const iconKind = label === '自动' ? 'auto' : (label === '睡眠' ? 'moon' : (label === '最爱' ? 'star' : 'text'));
+      result.push({
+        key: `pmode_${i}`,
+        label: label,
+        iconKind: iconKind,
+        value: control.optionValues[i],
+        selected: current !== undefined && current !== null && String(control.optionValues[i]) === String(current)
+      });
+    }
+    return result;
+  }
+
+  private officialPurifierPm25(): PropertyControlDescriptor | null {
+    const all: PropertyControlDescriptor[] = this.controls.concat(this.extendedControls);
+    for (let i = 0; i < all.length; i++) {
+      const up = all[i].label.toUpperCase();
+      if (up.includes('PM2.5') || up.includes('PM 2.5') || up.includes('PM25') || all[i].label.includes('颗粒物')) {
+        return all[i];
+      }
+    }
+    return null;
+  }
+
+  private officialPurifierPm25Number(): number {
+    const control = this.officialPurifierPm25();
+    if (control === null) {
+      return NaN;
+    }
+    const value = this.getValue(control);
+    if (value === undefined || value === null) {
+      return NaN;
+    }
+    return Number(value);
+  }
+
+  private officialPurifierPm25Pad(): string {
+    const n = this.officialPurifierPm25Number();
+    if (!Number.isFinite(n)) {
+      return '--';
+    }
+    const s = String(Math.round(n));
+    return s.length >= 3 ? s : ('000' + s).slice(-3);
+  }
+
+  private officialPurifierPm25Big(): string {
+    const n = this.officialPurifierPm25Number();
+    if (!Number.isFinite(n)) {
+      return '--';
+    }
+    return String(Math.round(n));
+  }
+
+  private officialPurifierFilter(): PropertyControlDescriptor | null {
+    return this.officialPurifierControl(['滤芯', '过滤', 'filter', 'hepa']);
+  }
+
+  private officialPurifierCardBg(): string {
+    return this.isDarkMode ? '#FF242426' : '#FFFFFFFF';
+  }
+
+  private officialPurifierRingColor(): string {
+    const n = this.officialPurifierPm25Number();
+    if (!Number.isFinite(n)) {
+      return '#FF3A4A5C';
+    }
+    if (n <= 35) {
+      return '#FF33C481';
+    }
+    if (n <= 75) {
+      return '#FFF5A623';
+    }
+    return '#FFF5533D';
   }
 
   private officialSensorControl(keyword: string): PropertyControlDescriptor | null {
@@ -5260,6 +5409,249 @@ export struct DeviceDetailPage {
     .alignItems(HorizontalAlign.Center)
   }
 
+  @Builder
+  officialPurifierHeader() {
+    Row({ space: 8 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph($r('sys.symbol.chevron_backward'))
+          .fontSize(26)
+          .fontColor([this.isDarkMode ? '#FFFFFFFF' : '#FF121212'])
+      }
+      .width(36)
+      .height(36)
+      .onClick(() => {
+        this.pageInfos.pop();
+      })
+      Image($r('app.media.ico'))
+        .width(28)
+        .height(28)
+        .borderRadius(7)
+        .objectFit(ImageFit.Cover)
+      Text(this.deviceName)
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.isDarkMode ? '#FFFFFFFF' : '#FF121212')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      Stack({ alignContent: Alignment.Center }) {
+        Column({ space: 3 }) {
+          Circle().width(4).height(4).fill(this.isDarkMode ? '#FFFFFFFF' : '#FF121212')
+          Circle().width(4).height(4).fill(this.isDarkMode ? '#FFFFFFFF' : '#FF121212')
+          Circle().width(4).height(4).fill(this.isDarkMode ? '#FFFFFFFF' : '#FF121212')
+        }
+      }
+      .width(36)
+      .height(36)
+      .onClick(() => {
+        this.openMoreMenu();
+      })
+    }
+    .width('100%')
+    .height(44)
+    .alignItems(VerticalAlign.Center)
+    .padding({ left: 12, right: 12, top: this.statusBarHeight + 8, bottom: 8 })
+  }
+
+  @Builder
+  officialPurifierBody() {
+    Column({ space: 12 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        if (!this.offline) {
+          Circle()
+            .width(216)
+            .height(216)
+            .fill(this.isDarkMode ? '#FF1F2A3A' : '#FFEAF1F9')
+            .stroke(this.officialPurifierRingColor())
+            .strokeWidth(8)
+        } else {
+          Circle()
+            .width(216)
+            .height(216)
+            .fill(this.isDarkMode ? '#FF1F2A3A' : '#FFE4EAF1')
+        }
+        Column({ space: 6 }) {
+          Text(this.offline ? '--' : this.officialPurifierPm25Big())
+            .fontSize(46)
+            .fontWeight(FontWeight.Regular)
+            .fontColor(this.isDarkMode ? '#FFFFFFFF' : '#FF121212')
+          Text(this.offline ? '设备离线' : 'PM2.5')
+            .fontSize(13)
+            .fontColor(this.isDarkMode ? '#99FFFFFF' : '#FF7A8089')
+        }
+      }
+      .width(216)
+      .height(216)
+      .margin({ top: 16 })
+
+      Column({ space: 2 }) {
+        Text(this.officialPurifierPm25Pad())
+          .fontSize(30)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.isDarkMode ? '#FFFFFFFF' : '#FF121212')
+        Text('PM2.5(μg/m³)')
+          .fontSize(11)
+          .fontColor(this.isDarkMode ? '#8AFFFFFF' : '#FF8A8F98')
+      }
+      .margin({ top: -4, bottom: 4 })
+
+      if (this.offline) {
+        Row({ space: 12 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.exclamationmark_triangle_fill'))
+              .fontSize(18)
+              .fontColor(['#FFF5A623'])
+          }
+          .width(36)
+          .height(36)
+          .borderRadius(18)
+          .backgroundColor(this.isDarkMode ? '#4DF5A623' : '#26F5A623')
+
+          Column({ space: 2 }) {
+            Text('设备已离线')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.isDarkMode ? '#FFE6FFFFFF' : '#FF1A1A1A')
+            Text('请将设备接通电源，或将设备断电后重新上电')
+              .fontSize(11)
+              .fontColor(this.isDarkMode ? '#80FFFFFF' : '#FF8A8F98')
+              .maxLines(2)
+          }
+          .alignItems(HorizontalAlign.Start)
+          .layoutWeight(1)
+
+          SymbolGlyph($r('sys.symbol.chevron_right'))
+            .fontSize(16)
+            .fontColor([this.isDarkMode ? '#66FFFFFF' : '#FFB0B5BD'])
+        }
+        .width('100%')
+        .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+        .borderRadius(16)
+        .backgroundColor(this.officialPurifierCardBg())
+      }
+
+      if (this.officialPurifierPower() !== null) {
+        Row({ space: 12 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.power'))
+              .fontSize(24)
+              .fontColor([this.officialPurifierPowerOn() ? '#FF33C481' : (this.isDarkMode ? '#FFF09A7E' : '#FFF06A3C')])
+          }
+          .width(44)
+          .height(44)
+          .borderRadius(22)
+          .backgroundColor(this.officialPurifierPowerOn() ? (this.isDarkMode ? '#3333C481' : '#1F33C481') :
+            (this.isDarkMode ? '#FF5A3527' : '#FFFFEDE4'))
+
+          Text(this.officialPurifierPowerOn() ? '已开启' : '关闭')
+            .fontSize(15)
+            .fontColor(this.isDarkMode ? '#FFE6FFFFFF' : '#FF1A1A1A')
+          Blank()
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+        .borderRadius(16)
+        .backgroundColor(this.officialPurifierCardBg())
+        .onClick(() => {
+          const power = this.officialPurifierPower();
+          if (power !== null) {
+            this.setValue(power, !this.officialPurifierPowerOn());
+          }
+        })
+      }
+
+      if (this.officialPurifierModes().length > 0) {
+        Row() {
+          ForEach(this.officialPurifierModes(), (mode: PurifierModeItem) => {
+            Column({ space: 8 }) {
+              Stack({ alignContent: Alignment.Center }) {
+                if (mode.iconKind === 'auto') {
+                  Text('A')
+                    .fontSize(20)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(mode.selected ? '#FFFFFFFF' : (this.isDarkMode ? '#CCFFFFFF' : '#FF5A5F66'))
+                } else if (mode.iconKind === 'moon') {
+                  SymbolGlyph($r('sys.symbol.moon_fill'))
+                    .fontSize(20)
+                    .fontColor([mode.selected ? '#FFFFFFFF' : (this.isDarkMode ? '#CCFFFFFF' : '#FF5A5F66')])
+                } else if (mode.iconKind === 'star') {
+                  SymbolGlyph($r('sys.symbol.star_fill'))
+                    .fontSize(20)
+                    .fontColor([mode.selected ? '#FFFFFFFF' : (this.isDarkMode ? '#CCFFFFFF' : '#FF5A5F66')])
+                } else {
+                  Text(mode.label.substring(0, 1))
+                    .fontSize(17)
+                    .fontColor(mode.selected ? '#FFFFFFFF' : (this.isDarkMode ? '#CCFFFFFF' : '#FF5A5F66'))
+                }
+              }
+              .width(54)
+              .height(54)
+              .borderRadius(27)
+              .backgroundColor(mode.selected
+                ? (this.isDarkMode ? '#FF2E7D6B' : '#FF33C481')
+                : (this.isDarkMode ? '#FF2C2C2E' : '#FFF0F2F5'))
+
+              Text(mode.label)
+                .fontSize(13)
+                .fontColor(mode.selected ? (this.isDarkMode ? '#FFE6FFFFFF' : '#FF1A1A1A') :
+                  (this.isDarkMode ? '#99FFFFFF' : '#FF6B7178'))
+            }
+            .layoutWeight(1)
+            .onClick(() => {
+              const control = this.officialPurifierMode();
+              if (control !== null && control.writable) {
+                this.setValue(control, mode.value);
+              }
+            })
+          }, (mode: PurifierModeItem) => mode.key)
+        }
+        .width('100%')
+        .padding({ top: 16, bottom: 16, left: 6, right: 6 })
+        .borderRadius(16)
+        .backgroundColor(this.officialPurifierCardBg())
+      }
+
+      if (this.officialPurifierFilter() !== null) {
+        Row({ space: 12 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.funnel'))
+              .fontSize(16)
+              .fontColor(['#FFFFFFFF'])
+          }
+          .width(36)
+          .height(36)
+          .borderRadius(18)
+          .backgroundColor('#FF20C08A')
+
+          Text('滤芯')
+            .fontSize(15)
+            .fontColor(this.isDarkMode ? '#FFE6FFFFFF' : '#FF1A1A1A')
+          Blank()
+          Text(this.groupValueText(this.officialPurifierFilter() as PropertyControlDescriptor))
+            .fontSize(13)
+            .fontColor(this.isDarkMode ? '#80FFFFFF' : '#FF8A8F98')
+          SymbolGlyph($r('sys.symbol.chevron_right'))
+            .fontSize(16)
+            .fontColor([this.isDarkMode ? '#66FFFFFF' : '#FFB0B5BD'])
+        }
+        .width('100%')
+        .padding({ left: 14, right: 12, top: 12, bottom: 12 })
+        .borderRadius(16)
+        .backgroundColor(this.officialPurifierCardBg())
+      }
+
+      Text('小米公司出品')
+        .fontSize(12)
+        .fontColor(this.isDarkMode ? '#CCFFFFFF' : '#FF8A8F98')
+        .padding({ left: 18, right: 18, top: 6, bottom: 6 })
+        .borderRadius(14)
+        .backgroundColor(this.isDarkMode ? '#33FFFFFF' : '#FFEFF1F4')
+        .margin({ top: 14, bottom: 14 })
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Center)
+  }
+
   private anyReadableValue(readouts: PropertyControlDescriptor[]): boolean {
     for (let i = 0; i < readouts.length; i++) {
       if (this.hasReadableValue(readouts[i])) {
@@ -6549,7 +6941,9 @@ export struct DeviceDetailPage {
   build() {
     HdsNavDestination() {
       Stack({ alignContent: Alignment.TopStart }) {
-        AppBackground()
+        if (!this.purifierPageMode) {
+          AppBackground()
+        }
 
         if (this.detailKind === 'tank') {
           Column()
@@ -6583,7 +6977,10 @@ export struct DeviceDetailPage {
             if (this.sensorPageMode) {
               this.officialSensorHeader()
             }
-            Blank().height(this.sensorPageMode ? 6 : this.topOffset())
+            if (this.purifierPageMode) {
+              this.officialPurifierHeader()
+            }
+            Blank().height(this.sensorPageMode ? 6 : (this.purifierPageMode ? 0 : this.topOffset()))
 
             if (this.loading && !this.routerDevice) {
               Row({ space: 10 }) {
@@ -6603,7 +7000,7 @@ export struct DeviceDetailPage {
               })
             }
 
-            if (this.offline && !this.routerDevice) {
+            if (this.offline && !this.routerDevice && !this.purifierPageMode) {
               Row({ space: 12 }) {
                 Stack({ alignContent: Alignment.Center }) {
                   SymbolGlyph($r('sys.symbol.exclamationmark_triangle_fill')).fontSize(22).fontColor([HwColor.danger])
@@ -6668,6 +7065,7 @@ export struct DeviceDetailPage {
                   .width('100%')
               }
 
+              if (!this.purifierPageMode) {
               Column({ space: 14 }) {
               if (this.detailKind === 'tank') {
                 if (this.device?.model === 'hfjh.fishbowl.m100') {
@@ -6863,11 +7261,15 @@ export struct DeviceDetailPage {
               .hitTestBehavior(this.offline ? HitTestMode.None : HitTestMode.Default)
               .grayscale(this.offline ? 1 : 0)
               .opacity(this.offline ? 0.45 : 1)
+              }
+              if (this.purifierPageMode) {
+                this.officialPurifierBody()
+              }
             }
 
             // 编辑入口与卡片一起随页面滚动，放在卡片列表最底部；
             // 不放进离线禁用的卡片容器，设备离线时仍可调整卡片。
-            if (this.allPropertyControls().length > 0) {
+            if (this.allPropertyControls().length > 0 && !this.purifierPageMode) {
               Row() {
                 this.cardEditCapsule()
               }
@@ -6907,12 +7309,12 @@ export struct DeviceDetailPage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.sensorPageMode ? '#FF3B7FE5' : (this.isDarkMode ? HwColor.backgroundDark : HwColor.background))
+    .backgroundColor(this.sensorPageMode ? '#FF3B7FE5' : (this.purifierPageMode ? (this.isDarkMode ? '#FF000000' : '#FFF5F6F8') : (this.isDarkMode ? HwColor.backgroundDark : HwColor.background)))
     .clip(this.isWearable)
     .borderRadius(this.isWearable ? '50%' : 0)
     .systemBarStyle({ statusBarContentColor: (this.isDarkMode || this.sensorPageMode) ? '#FFFFFF' : '#181C24' },
       { statusBarContentColor: (this.isDarkMode || this.sensorPageMode) ? '#FFFFFF' : '#181C24' })
-    .hideTitleBar(this.sensorPageMode)
+    .hideTitleBar(this.sensorPageMode || this.purifierPageMode)
     .hideBackButton(false)
     .hideToolBar(true, true)
     .titleBar({
