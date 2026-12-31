@@ -342,6 +342,42 @@ export class XiaomiDataService {
     return this.mijiaClient!.getStatistics(did, key, dataType, limit, timeStart, timeEnd);
   }
 
+  /** 环境设备历史曲线：按 did 找到所属家庭与家庭 owner_uid 后调用官方批量接口 */
+  async getEnvDeviceHistory(
+    did: string,
+    key: string,
+    dataType: string,
+    limit: number,
+    timeStart: number,
+    timeEnd: number
+  ): Promise<Object[]> {
+    await this.ensureReady();
+    const homes = await this.mijiaClient!.getHomes();
+    let homeId = '';
+    let ownerUid = 0;
+    for (let i = 0; i < homes.length; i++) {
+      const home = homes[i];
+      let found = home.dids.indexOf(did) >= 0;
+      if (!found) {
+        for (let r = 0; r < home.roomList.length; r++) {
+          if (home.roomList[r].dids.indexOf(did) >= 0) {
+            found = true;
+            break;
+          }
+        }
+      }
+      if (found) {
+        homeId = home.homeId;
+        ownerUid = Number(home.uid);
+        break;
+      }
+    }
+    if (homeId.length === 0 || Number.isNaN(ownerUid)) {
+      return [];
+    }
+    return this.mijiaClient!.getEnvHistory(did, key, dataType, limit, timeStart, timeEnd, homeId, ownerUid);
+  }
+
   async checkCloudMessages(beginAt?: number): Promise<Record<string, Object>> {
     await this.ensureReady();
     return this.mijiaClient!.checkNewMsg(beginAt);

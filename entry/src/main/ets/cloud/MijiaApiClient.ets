@@ -98,6 +98,7 @@ const RETRYABLE_READ_URIS: string[] = [
   '/scene/list',
   '/appgateway/miot/appsceneservice/AppSceneService/GetSimpleSceneList',
   '/v2/user/statistics',
+  '/v2/user/batch_get_env_device_data',
   '/v2/message/v2/typelist',
   '/v2/home/standard_consumable_items'
 ];
@@ -205,6 +206,35 @@ export class MijiaApiClient {
     const result = await this.requestResult('/v2/user/statistics', data);
     if (result instanceof Array) {
       return result as Object[];
+    }
+    return [];
+  }
+
+  /** 官方环境设备历史数据（温湿度等）：POST /v2/user/batch_get_env_device_data */
+  async getEnvHistory(
+    did: string,
+    key: string,
+    dataType: string,
+    limit: number,
+    timeStart: number,
+    timeEnd: number,
+    homeId: string,
+    ownerUid: number
+  ): Promise<Object[]> {
+    const data: MijiaEnvHistoryRequest = {
+      key: key,
+      limit: limit,
+      time_end: timeEnd,
+      time_start: timeStart,
+      data_type: dataType,
+      home_id: homeId,
+      owner_uid: ownerUid,
+      dids: [did]
+    };
+    const result = await this.request('/v2/user/batch_get_env_device_data', data);
+    const value = result[did];
+    if (value instanceof Array) {
+      return value as Object[];
     }
     return [];
   }
@@ -886,4 +916,15 @@ interface MijiaStatisticsRequest {
   limit: number;
   time_start: number;
   time_end: number;
+}
+
+interface MijiaEnvHistoryRequest {
+  key: string;
+  limit: number;
+  time_end: number;
+  time_start: number;
+  data_type: string;
+  home_id: string;
+  owner_uid: number;
+  dids: string[];
 }

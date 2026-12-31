@@ -142,6 +142,7 @@ interface ControlLayoutItem {
 interface TrendPoint {
   label: string;
   value: number;
+  ts: number;
 }
 
 interface TrendCandidate {
@@ -184,6 +185,7 @@ export struct DeviceDetailPage {
   @Prop did: string = '';
   private scroller: Scroller = new Scroller();
   @State deviceName: string = '';
+  @State sensorPageMode: boolean = false;
   @State deviceIconUrl: string = '';
   @State deviceIconLoadFailed: boolean = false;
   @StorageProp('temperatureFahrenheit') temperatureFahrenheit: boolean = false;
@@ -252,6 +254,11 @@ export struct DeviceDetailPage {
   @State trendPoints: TrendPoint[] = [];
   @State trendTitle: string = '';
   @State trendGranularity: string = 'day';
+  @State trendPointsHumidity: TrendPoint[] = [];
+  @State trendLoading: boolean = false;
+  private officialChartW: number = 0;
+  private officialTempCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
+  private officialHumCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
   @State showManageSheet: boolean = false;
   @State showMoreSheet: boolean = false;
   @State manageName: string = '';
@@ -485,11 +492,13 @@ export struct DeviceDetailPage {
         throw new Error('未找到设备，请刷新设备列表');
       }
       this.device = device;
+      this.sensorPageMode = this.officialSensorPage();
       if (device.model === 'hfjh.fishbowl.m100') {
         const previousDays = AppSettingsStore.getNumber('tankDays.' + this.did, -1);
         if (previousDays === tankMask(previousDays, 127)) this.tankPrevious = [{ key: '8.3', value: previousDays }];
       }
       this.refreshNames();
+      this.sensorPageMode = this.officialSensorPage();
       if (isRouterDevice(device)) {
         this.routerDevice = device;
         if (device.did.startsWith('miwifi.')) return;
@@ -529,6 +538,7 @@ export struct DeviceDetailPage {
         await this.loadPowerInfo(device, spec);
         // 趋势图仅温湿度计加载，其余设备不再请求统计
         if (this.isTempHumiditySensor(device)) {
+          this.trendGranularity = 'hour';
           await this.loadTrendInfo(device, spec);
         }
       }
@@ -1273,45 +1283,56 @@ export struct DeviceDetailPage {
     this.trendDevice = device;
     this.trendSpec = spec;
     this.trendPoints = [];
+    this.trendPointsHumidity = [];
     this.trendTitle = '';
-    const candidates = this.findTrendCandidates(spec);
-    Logger.info('trend candidates did=%{public}s model=%{public}s count=%{public}d keys=%{public}s',
-      device.did, device.model, candidates.length,
-      candidates.map((c) => c.key).join(','));
-    if (candidates.length === 0) {
-      return;
-    }
-    const now = Math.floor(Date.now() / 1000);
-    let types: string[] = ['stat_day_v3', 'stat_day'];
-    let limit = 7;
-    let start = now - 7 * 24 * 3600;
-    if (this.trendGranularity === 'hour') {
-      types = ['stat_hour_v3', 'stat_hour'];
-      limit = 24;
-      start = now - 24 * 3600;
-    } else if (this.trendGranularity === 'month') {
-      types = ['stat_month_v3', 'stat_month'];
-      limit = 6;
-      start = now - 180 * 24 * 3600;
-    }
-    for (let i = 0; i < candidates.length; i++) {
-      const keys = this.statisticsKeys(candidates[i].key);
-      const items = await this.tryStatistics(
-        device.did,
-        keys,
-        types,
-        limit,
-        start,
-        now
-      );
-      Logger.info('trend fetch did=%{public}s key=%{public}s type=%{public}s items=%{public}d',
-        device.did, candidates[i].key, this.trendGranularity, items.length);
-      const points = this.parseTrendPoints(items, this.trendGranularity);
-      if (points.length >= 2) {
-        this.trendTitle = candidates[i].label;
-        this.trendPoints = points;
-        break;
+    this.trendLoading = true;
+    try {
+      const candidates = this.findTrendCandidates(spec);
+      Logger.info('trend candidates did=%{public}s model=%{public}s count=%{public}d keys=%{public}s',
+        device.did, device.model, candidates.length,
+        candidates.map((c) => c.key).join(','));
+      if (candidates.length === 0) {
+        return;
       }
+      const now = Math.floor(Date.now() / 1000);
+      // 官方环境历史接口只接受 stat_hour_v3；「查看更多」用 7 天时间窗 + 100 条上限拉更多小时点
+      const extended = this.trendGranularity !== 'hour';
+      const limit = extended ? 100 : 24;
+      const start = now - (extended ? 7 * 24 * 3600 : 24 * 3600);
+      for (let i = 0; i < candidates.length; i++) {
+        const envKey = candidates[i].label === '湿度' ? 'hum' : 'temp';
+        let items: Object[] = [];
+        try {
+          items = await xiaomiDataService.getEnvDeviceHistory(
+            device.did,
+            envKey,
+            'stat_hour_v3',
+            limit,
+            start,
+            now
+          );
+        } catch (err) {
+          Logger.info('env history failed key=%{public}s err=%{public}s', envKey, String(err));
+        }
+        Logger.info('trend fetch did=%{public}s key=%{public}s type=%{public}s items=%{public}d',
+          device.did, candidates[i].key, this.trendGranularity, items.length);
+        const points = this.parseTrendPoints(items, this.trendGranularity);
+        if (points.length < 2) {
+          continue;
+        }
+        if (candidates[i].label === '湿度') {
+          this.trendPointsHumidity = points;
+        } else if (candidates[i].label === '温度') {
+          this.trendTitle = '温度';
+          this.trendPoints = points;
+        } else if (this.trendPoints.length < 2) {
+          this.trendTitle = candidates[i].label;
+          this.trendPoints = points;
+        }
+      }
+    } finally {
+      this.trendLoading = false;
+      this.scheduleOfficialChartDraw();
     }
   }
 
@@ -1336,6 +1357,243 @@ export struct DeviceDetailPage {
       return;
     }
     await this.loadTrendInfo(device, spec);
+  }
+
+  /** 官方米家同款温湿度计详情页判定 */
+  private officialSensorPage(): boolean {
+    const device = this.device;
+    return device !== null && this.isTempHumiditySensor(device);
+  }
+
+  private officialSensorControl(keyword: string): PropertyControlDescriptor | null {
+    const all: PropertyControlDescriptor[] = this.controls.concat(this.extendedControls);
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      const v = this.getValue(c);
+      if (c.label === keyword && v !== undefined && v !== null) {
+        return c;
+      }
+    }
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      const v = this.getValue(c);
+      if (c.label.includes(keyword) && v !== undefined && v !== null) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  private officialValueText(keyword: string, integer: boolean): string {
+    const control = this.officialSensorControl(keyword);
+    if (control === null) {
+      return '--';
+    }
+    const value = this.getValue(control);
+    if (value === undefined || value === null) {
+      return '--';
+    }
+    let n = Number(value);
+    if (!Number.isFinite(n)) {
+      return String(value);
+    }
+    if (keyword === '温度' && this.temperatureFahrenheit && isCelsiusUnit(control.unit)) {
+      n = celsiusToFahrenheit(n);
+    }
+    if (integer) {
+      return String(Math.round(n));
+    }
+    const rounded = Math.round(n * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+
+  private officialBatteryText(): string {
+    let control = this.officialSensorControl('电量');
+    if (control === null) {
+      control = this.officialSensorControl('电池');
+    }
+    return control === null ? '' : `电量 ${this.groupValueText(control)}`;
+  }
+
+  private scheduleOfficialChartDraw(): void {
+    setTimeout(() => {
+      this.drawOfficialCharts();
+    }, 120);
+  }
+
+  private drawOfficialCharts(): void {
+    if (!this.officialSensorPage() || this.officialChartW <= 0) {
+      return;
+    }
+    this.drawOfficialChart(this.officialTempCtx, this.trendPoints, '℃', false, this.officialChartW, 190);
+    this.drawOfficialChart(this.officialHumCtx, this.trendPointsHumidity, '%', true, this.officialChartW, 190);
+  }
+
+  private officialAxisText(value: number, integer: boolean, unit: string): string {
+    if (integer) {
+      return `${Math.round(value)}${unit}`;
+    }
+    const rounded = Math.round(value * 10) / 10;
+    return `${Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)}${unit}`;
+  }
+
+  private drawOfficialChart(ctx: CanvasRenderingContext2D, points: TrendPoint[], unit: string,
+    integer: boolean, w: number, h: number): void {
+    ctx.clearRect(0, 0, w, h);
+    if (points.length < 2 || w <= 0) {
+      return;
+    }
+    let minV = points[0].value;
+    let maxV = points[0].value;
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].value < minV) {
+        minV = points[i].value;
+      }
+      if (points[i].value > maxV) {
+        maxV = points[i].value;
+      }
+    }
+    if (integer) {
+      minV = Math.floor(minV);
+      maxV = Math.ceil(maxV);
+    }
+    let span = maxV - minV;
+    if (span <= 0) {
+      span = 1;
+    }
+    const lo = minV - span * 0.18;
+    const hi = maxV + span * 0.18;
+    const padL = 4;
+    const padR = 46;
+    const padT = 18;
+    const padB = 24;
+    const cw = w - padL - padR;
+    const ch = h - padT - padB;
+    if (cw <= 10 || ch <= 10) {
+      return;
+    }
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#4DFFFFFF';
+    ctx.fillStyle = '#B3FFFFFF';
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'left';
+    for (let g = 0; g <= 4; g++) {
+      const gy = padT + ch * g / 4;
+      ctx.beginPath();
+      ctx.moveTo(padL, gy);
+      ctx.lineTo(padL + cw, gy);
+      ctx.stroke();
+      const gv = hi - (hi - lo) * g / 4;
+      ctx.fillText(this.officialAxisText(gv, integer, unit), padL + cw + 8, gy + 4);
+    }
+    ctx.setLineDash([]);
+    ctx.textAlign = 'center';
+    const labelIdx: number[] = [0, Math.floor((points.length - 1) * 0.25), Math.floor((points.length - 1) * 0.5),
+      Math.floor((points.length - 1) * 0.75), points.length - 1];
+    for (let k = 0; k < labelIdx.length; k++) {
+      const idx = labelIdx[k];
+      const rawLabel = points[idx].label;
+      const t = rawLabel.includes('时') ? rawLabel.replace('时', ':00') : rawLabel;
+      const tx = Math.max(padL + 18, Math.min(padL + cw - 18, padL + cw * idx / (points.length - 1)));
+      ctx.fillText(t, tx, h - 5);
+    }
+    const xOf = (i: number): number => padL + cw * i / (points.length - 1);
+    const yOf = (v: number): number => padT + ch * (1 - (v - lo) / (hi - lo));
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + ch);
+    grad.addColorStop(0, 'rgba(51,161,255,0.30)');
+    grad.addColorStop(1, 'rgba(51,161,255,0)');
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), padT + ch);
+    for (let i = 0; i < points.length; i++) {
+      ctx.lineTo(xOf(i), yOf(points[i].value));
+    }
+    ctx.lineTo(xOf(points.length - 1), padT + ch);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = '#FF33A1FF';
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xOf(0), yOf(points[0].value));
+    for (let i = 1; i < points.length; i++) {
+      ctx.lineTo(xOf(i), yOf(points[i].value));
+    }
+    ctx.stroke();
+    let maxI = 0;
+    let minI = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (points[i].value > points[maxI].value) {
+        maxI = i;
+      }
+      if (points[i].value < points[minI].value) {
+        minI = i;
+      }
+    }
+    const maxBelow = yOf(points[maxI].value) - 44 < 2;
+    this.drawOfficialCallout(ctx, xOf(maxI), yOf(points[maxI].value),
+      this.officialAxisText(points[maxI].value, integer, ''), w, maxBelow);
+    if (minI !== maxI) {
+      this.drawOfficialCallout(ctx, xOf(minI), yOf(points[minI].value),
+        this.officialAxisText(points[minI].value, integer, ''), w, true);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  private drawOfficialCallout(ctx: CanvasRenderingContext2D, px: number, py: number, text: string,
+    w: number, below: boolean): void {
+    ctx.font = '12px sans-serif';
+    const textW = ctx.measureText(text).width;
+    const pw = textW + 20;
+    const ph = 24;
+    let cx = px;
+    if (cx - pw / 2 < 4) {
+      cx = pw / 2 + 4;
+    }
+    if (cx + pw / 2 > w - 4) {
+      cx = w - pw / 2 - 4;
+    }
+    const top = below ? py + 12 : py - 12 - ph;
+    ctx.strokeStyle = '#FF33A1FF';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx, below ? top : top + ph);
+    ctx.lineTo(px, py);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFFFF';
+    ctx.beginPath();
+    ctx.arc(px, py, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FF33A1FF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#FF33A1FF';
+    this.officialPillPath(ctx, cx - pw / 2, top, pw, ph, 9);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, top + ph / 2);
+  }
+
+  private officialPillPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+    const rr = Math.min(r, h / 2, w / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.arc(x + w - rr, y + rr, rr, -Math.PI / 2, 0);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.arc(x + w - rr, y + h - rr, rr, 0, Math.PI / 2);
+    ctx.lineTo(x + rr, y + h);
+    ctx.arc(x + rr, y + h - rr, rr, Math.PI / 2, Math.PI);
+    ctx.lineTo(x, y + rr);
+    ctx.arc(x + rr, y + rr, rr, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
   }
 
   private findTrendCandidates(spec: MIoTSpecInstance): TrendCandidate[] {
@@ -1387,7 +1645,7 @@ export struct DeviceDetailPage {
       let label = '';
       if (!Number.isNaN(ts) && ts > 0) {
         const date = new Date(ts * 1000);
-        if (granularity === 'hour') {
+        if (granularity === 'hour' || granularity === 'day') {
           label = `${date.getHours()}时`;
         } else if (granularity === 'month') {
           label = `${date.getMonth() + 1}月`;
@@ -1397,9 +1655,10 @@ export struct DeviceDetailPage {
       } else {
         label = `${i + 1}`;
       }
-      points.push({ label: label, value: value });
+      points.push({ label: label, value: value, ts: Number.isNaN(ts) || ts <= 0 ? i : ts });
     }
-    const limit = granularity === 'hour' ? 24 : (granularity === 'month' ? 6 : 7);
+    points.sort((a: TrendPoint, b: TrendPoint) => a.ts - b.ts);
+    const limit = granularity === 'hour' ? 24 : (granularity === 'month' ? 6 : 100);
     if (points.length > limit) {
       return points.slice(points.length - limit);
     }
@@ -1449,7 +1708,8 @@ export struct DeviceDetailPage {
             return items;
           }
         } catch (err) {
-          // Try the next supported data type or key variant.
+          Logger.info('statistics failed key=%{public}s type=%{public}s err=%{public}s',
+            keys[keyIndex], dataTypes[i], String(err));
         }
       }
     }
@@ -4819,6 +5079,187 @@ export struct DeviceDetailPage {
     return this.trendPoints.length >= 2 && this.device !== null && this.isTempHumiditySensor(this.device);
   }
 
+  @Builder
+  officialSensorHeader() {
+    Row({ space: 8 }) {
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph($r('sys.symbol.chevron_backward'))
+          .fontSize(26)
+          .fontColor([Color.White])
+      }
+      .width(36)
+      .height(36)
+      .onClick(() => {
+        this.pageInfos.pop();
+      })
+      Image($r('app.media.ico'))
+        .width(28)
+        .height(28)
+        .borderRadius(7)
+        .objectFit(ImageFit.Cover)
+      Text(this.deviceName)
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(Color.White)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      Stack({ alignContent: Alignment.Center }) {
+        Column({ space: 3 }) {
+          Circle().width(4).height(4).fill(Color.White)
+          Circle().width(4).height(4).fill(Color.White)
+          Circle().width(4).height(4).fill(Color.White)
+        }
+      }
+      .width(36)
+      .height(36)
+      .onClick(() => {
+        this.openMoreMenu();
+      })
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: this.statusBarHeight + 8, bottom: 8 })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  officialSensorHero() {
+    Column({ space: 10 }) {
+      Row() {
+        Column({ space: 6 }) {
+          Text(this.officialValueText('温度', false))
+            .fontSize(56)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .maxLines(1)
+          Text('温度(℃)')
+            .fontSize(14)
+            .fontColor('#CCFFFFFF')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Center)
+
+        Column()
+          .width(1)
+          .height(44)
+          .backgroundColor('#66FFFFFF')
+
+        Column({ space: 6 }) {
+          Text(this.officialValueText('湿度', true))
+            .fontSize(56)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(Color.White)
+            .maxLines(1)
+          Text('湿度(%)')
+            .fontSize(14)
+            .fontColor('#CCFFFFFF')
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Center)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      if (this.officialBatteryText().length > 0) {
+        Text(this.officialBatteryText())
+          .fontSize(13)
+          .fontColor('#CCFFFFFF')
+      }
+    }
+    .width('100%')
+    .padding({ top: 6, bottom: 4 })
+    .alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
+  officialSensorChartCard() {
+    Column({ space: 4 }) {
+      if (this.trendPoints.length >= 2) {
+        Text('温度')
+          .fontSize(17)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#E6FFFFFF')
+          .width('100%')
+        Stack() {
+          Canvas(this.officialTempCtx)
+            .width('100%')
+            .height(190)
+            .onReady(() => {
+              this.scheduleOfficialChartDraw();
+            })
+        }
+        .width('100%')
+        .onAreaChange((_oldValue: Area, newValue: Area) => {
+          const w = newValue.width;
+          if (typeof w === 'number' && w > 0) {
+            this.officialChartW = w;
+            this.scheduleOfficialChartDraw();
+          }
+        })
+      } else {
+        Row() {
+          Text(this.trendLoading ? '正在加载趋势…' : '暂无温度趋势数据')
+            .fontSize(13)
+            .fontColor('#99FFFFFF')
+        }
+        .width('100%')
+        .height(56)
+        .justifyContent(FlexAlign.Center)
+      }
+
+      if (this.trendPointsHumidity.length >= 2) {
+        Text('湿度')
+          .fontSize(17)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#E6FFFFFF')
+          .width('100%')
+          .margin({ top: 10 })
+        Stack() {
+          Canvas(this.officialHumCtx)
+            .width('100%')
+            .height(190)
+            .onReady(() => {
+              this.scheduleOfficialChartDraw();
+            })
+        }
+        .width('100%')
+      }
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 16, bottom: 12 })
+    .borderRadius(20)
+    .backgroundColor('#FF1A1A1A')
+  }
+
+  @Builder
+  officialSensorFooter() {
+    Column({ space: 14 }) {
+      Row() {
+        Text(this.trendGranularity === 'hour' ? '查看更多' : '收起')
+          .fontSize(15)
+          .fontColor(Color.White)
+      }
+      .width('100%')
+      .height(48)
+      .borderRadius(24)
+      .backgroundColor('#FF5F6063')
+      .justifyContent(FlexAlign.Center)
+      .onClick(() => {
+        this.switchTrendGranularity(this.trendGranularity === 'hour' ? 'day' : 'hour');
+      })
+
+      Text('小米公司出品')
+        .fontSize(12)
+        .fontColor('#CCFFFFFF')
+        .padding({ left: 18, right: 18, top: 6, bottom: 6 })
+        .borderRadius(14)
+        .backgroundColor('#33FFFFFF')
+    }
+    .width('100%')
+    .margin({ top: 4, bottom: 8 })
+    .alignItems(HorizontalAlign.Center)
+  }
+
   private anyReadableValue(readouts: PropertyControlDescriptor[]): boolean {
     for (let i = 0; i < readouts.length; i++) {
       if (this.hasReadableValue(readouts[i])) {
@@ -6139,7 +6580,10 @@ export struct DeviceDetailPage {
         Refresh({ refreshing: $$this.refreshing }) {
         Scroll(this.scroller) {
           Column({ space: 14 }) {
-            Blank().height(this.topOffset())
+            if (this.sensorPageMode) {
+              this.officialSensorHeader()
+            }
+            Blank().height(this.sensorPageMode ? 6 : this.topOffset())
 
             if (this.loading && !this.routerDevice) {
               Row({ space: 10 }) {
@@ -6241,7 +6685,13 @@ export struct DeviceDetailPage {
                   .padding(HwSpace.lg)
               }
 
-              if (this.detailKind !== 'tank' && this.detailKind !== 'light') {
+              if (this.sensorPageMode) {
+                this.officialSensorHero()
+                this.officialSensorChartCard()
+                this.officialSensorFooter()
+              }
+
+              if (this.detailKind !== 'tank' && this.detailKind !== 'light' && !this.sensorPageMode) {
                 this.deviceHero()
               }
 
@@ -6306,7 +6756,7 @@ export struct DeviceDetailPage {
                 .width('100%')
               }
 
-              if (this.detailKind.length === 0 && this.selectedReadoutControls().length > 0 && !this.isAirerDevice() &&
+              if (this.detailKind.length === 0 && !this.officialSensorPage() && this.selectedReadoutControls().length > 0 && !this.isAirerDevice() &&
                 this.anyReadableValue(this.selectedReadoutControls())) {
                 this.readoutSummaryCard(this.selectedReadoutControls())
               }
@@ -6396,7 +6846,7 @@ export struct DeviceDetailPage {
               }
 
               // 趋势图仅温湿度计展示
-              if (this.showTrendChart()) {
+              if (this.showTrendChart() && !this.officialSensorPage()) {
                 this.trendChart()
               }
 
@@ -6443,7 +6893,12 @@ export struct DeviceDetailPage {
         .onRefreshing(() => {
           this.refreshDevice();
         })
-
+        .linearGradient({
+          angle: 180,
+          colors: this.sensorPageMode
+            ? [['#FF2E63C7', 0.0], ['#FF3B7FE5', 0.3], ['#FF6E9FE5', 0.72], ['#FF92B7E5', 1.0]]
+            : [['#00000000', 0.0], ['#00000000', 1.0]]
+        })
       }
       .width('100%')
       .height('100%')
@@ -6452,12 +6907,12 @@ export struct DeviceDetailPage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
+    .backgroundColor(this.sensorPageMode ? '#FF3B7FE5' : (this.isDarkMode ? HwColor.backgroundDark : HwColor.background))
     .clip(this.isWearable)
     .borderRadius(this.isWearable ? '50%' : 0)
-    .systemBarStyle({ statusBarContentColor: this.isDarkMode ? '#FFFFFF' : '#181C24' },
-      { statusBarContentColor: this.isDarkMode ? '#FFFFFF' : '#181C24' })
-    .hideTitleBar(false)
+    .systemBarStyle({ statusBarContentColor: (this.isDarkMode || this.sensorPageMode) ? '#FFFFFF' : '#181C24' },
+      { statusBarContentColor: (this.isDarkMode || this.sensorPageMode) ? '#FFFFFF' : '#181C24' })
+    .hideTitleBar(this.sensorPageMode)
     .hideBackButton(false)
     .hideToolBar(true, true)
     .titleBar({
