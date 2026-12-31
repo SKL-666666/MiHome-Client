@@ -1369,20 +1369,17 @@ export struct DeviceDetailPage {
     await this.loadTrendInfo(device, spec);
   }
 
-  /** 官方米家同款温湿度计详情页判定 */
+  /**
+   * 温湿度计官方皮肤已停用：统一使用标准详情页（HdsNavigation 标题栏 / 浅蓝底白卡 / 趋势图），
+   * 历史曲线通过标准页的 trendChart 呈现，避免个别品类与其它页面观感割裂。
+   */
   private officialSensorPage(): boolean {
-    const device = this.device;
-    return device !== null && this.isTempHumiditySensor(device);
+    return false;
   }
 
-  /** 官方米家同款空气净化器详情页判定 */
+  /** 空气净化器官方皮肤已停用：统一使用标准 spec 驱动详情页。 */
   private officialPurifierPage(): boolean {
-    const device = this.device;
-    if (device === null) {
-      return false;
-    }
-    const text = `${device.model} ${device.urn} ${device.name}`.toLowerCase();
-    return text.includes('airpurifier') || text.includes('air-purifier') || text.includes('空气净化器');
+    return false;
   }
 
   private officialPurifierControl(keys: string[]): PropertyControlDescriptor | null {
@@ -3285,7 +3282,7 @@ export struct DeviceDetailPage {
     const contentNode = new ComponentContent<DeviceMoreMenuParams>(uiContext, wrapBuilder(deviceMoreMenuBuilder), params);
     try {
       promptAction.openMenu(contentNode, { id: 'deviceMoreMenu' },
-        { backgroundColor: this.isDarkMode ? '#1F2A35' : '#FFFFFF' })
+        { backgroundColor: this.isDarkMode ? '#1F2023' : '#FFFFFF' })
         .catch((err: Error) => {
           Logger.error('open more menu failed, %{public}s', err.message);
         });
@@ -3546,7 +3543,7 @@ export struct DeviceDetailPage {
             .padding({ left: 10, right: 10, top: 6, bottom: 6 })
             .borderRadius(10)
             .backgroundColor(this.getValue(control) === control.optionValues[idx ?? 0]
-              ? (this.isDarkMode ? '#2A3848' : '#FFFFFF')
+              ? (this.isDarkMode ? '#2A2B30' : '#FFFFFF')
               : Color.Transparent)
             .onClick(() => {
               const targetVal = control.optionValues[idx ?? 0];
@@ -3559,7 +3556,7 @@ export struct DeviceDetailPage {
       }
       .padding(3)
       .borderRadius(12)
-      .backgroundColor(this.isDarkMode ? '#1A2430' : '#EDF2F7')
+      .backgroundColor(this.isDarkMode ? '#191A1D' : '#EDF2F7')
     }
     .width('100%')
     .padding({ top: 8, bottom: 8 })
@@ -3582,7 +3579,7 @@ export struct DeviceDetailPage {
           .textAlign(TextAlign.Center)
           .borderRadius(15)
           .fontColor(canMinus ? HwColor.primary : HwColor.textSecondary)
-          .backgroundColor(this.isDarkMode ? '#222F3D' : '#EDF2F7')
+          .backgroundColor(this.isDarkMode ? '#222327' : '#EDF2F7')
           .opacity(canMinus ? 1 : 0.4)
           .onClick(() => {
             if (canMinus) {
@@ -3603,7 +3600,7 @@ export struct DeviceDetailPage {
           .textAlign(TextAlign.Center)
           .borderRadius(15)
           .fontColor(canPlus ? HwColor.primary : HwColor.textSecondary)
-          .backgroundColor(this.isDarkMode ? '#222F3D' : '#EDF2F7')
+          .backgroundColor(this.isDarkMode ? '#222327' : '#EDF2F7')
           .opacity(canPlus ? 1 : 0.4)
           .onClick(() => {
             if (canPlus) {
@@ -3646,7 +3643,7 @@ export struct DeviceDetailPage {
           .borderRadius(14)
           .backgroundColor(this.getValue(control) === mode.id
             ? HwColor.accentFill
-            : (this.isDarkMode ? '#1C2632' : '#F1F5F9'))
+            : (this.isDarkMode ? '#1B1C1F' : '#F1F5F9'))
           .border({
             width: this.getValue(control) === mode.id ? 1 : 0,
             color: this.getValue(control) === mode.id ? HwColor.primary : Color.Transparent
@@ -3712,13 +3709,13 @@ export struct DeviceDetailPage {
           .fontColor(HwColor.textSecondary)
           .padding({ left: 10, right: 10, top: 4, bottom: 4 })
           .borderRadius(10)
-          .backgroundColor(this.isDarkMode ? '#1C2632' : '#F1F5F9')
+          .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#F1F5F9')
         Text(`今日已喂：${this.findExtendedByKey('6.2') !== null ? this.groupValueText(this.findExtendedByKey('6.2') as PropertyControlDescriptor) : '--'}`)
           .fontSize(12)
           .fontColor(HwColor.textSecondary)
           .padding({ left: 10, right: 10, top: 4, bottom: 4 })
           .borderRadius(10)
-          .backgroundColor(this.isDarkMode ? '#1C2632' : '#F1F5F9')
+          .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#F1F5F9')
         if (this.valueByKey('6.10') === 1) {
           Text('水泵暂停中')
             .fontSize(12)
@@ -3735,7 +3732,7 @@ export struct DeviceDetailPage {
       TankPlans({ did: this.did, onPlansChanged: (plans: TankPlan[]) => { this.feedPlans = plans; } })
 
       if (this.findExtendedByKey('6.3') !== null) {
-        Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+        Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
         this.tankToggleRow(
           this.findExtendedByKey('6.3') as PropertyControlDescriptor,
           '喂食时暂停水泵',
@@ -3798,7 +3795,7 @@ export struct DeviceDetailPage {
         this.powerState(this.findExtendedByKey('9.3') as PropertyControlDescriptor) === true) &&
         this.findExtendedByKey('9.4') !== null &&
         this.findExtendedByKey('9.5') !== null) {
-        Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+        Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
         Row() {
           Text('提醒范围')
             .fontSize(14)
@@ -3860,7 +3857,7 @@ export struct DeviceDetailPage {
             Button('取消')
               .height(40).layoutWeight(1).fontSize(14)
               .fontColor(HwColor.textPrimary)
-              .backgroundColor(this.isDarkMode ? '#222F3D' : '#EDF2F7')
+              .backgroundColor(this.isDarkMode ? '#222327' : '#EDF2F7')
               .onClick(() => {
                 this.cancelTankDraft('9.4');
                 this.cancelTankDraft('9.5');
@@ -3924,7 +3921,7 @@ export struct DeviceDetailPage {
                 .borderRadius(8)
                 .backgroundColor(this.valueByKey('8.10') === true || this.valueByKey('8.10') === 1
                   ? (this.isDarkMode ? '#2610B981' : '#1810B981')
-                  : (this.isDarkMode ? '#1C2632' : '#F1F5F9'))
+                  : (this.isDarkMode ? '#1B1C1F' : '#F1F5F9'))
             }
           }
           Text('在设定时段内自动切换为低打扰灯光与水泵')
@@ -3958,7 +3955,7 @@ export struct DeviceDetailPage {
         this.powerState(this.findExtendedByKey('7.1') as PropertyControlDescriptor) === true) {
         this.pumpWarning(true)
         if (this.findExtendedByKey('7.2') !== null) {
-          Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+          Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
           Text('勿扰时段')
             .fontSize(14)
             .fontColor(HwColor.textPrimary)
@@ -3968,13 +3965,13 @@ export struct DeviceDetailPage {
         }
 
         if (this.findExtendedByKey('8.3') !== null) {
-          Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+          Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
           this.tankWeekdays(this.findExtendedByKey('8.3') as PropertyControlDescriptor)
           this.tankEditBar(this.findExtendedByKey('8.3') as PropertyControlDescriptor)
         }
 
         if (this.findExtendedByKey('8.4') !== null) {
-          Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+          Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
           this.tankToggleRow(
             this.findExtendedByKey('8.4') as PropertyControlDescriptor,
             '勿扰期间开启灯光',
@@ -4004,7 +4001,7 @@ export struct DeviceDetailPage {
         }
 
         if (this.findExtendedByKey('8.8') !== null) {
-          Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+          Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
           this.tankToggleRow(
             this.findExtendedByKey('8.8') as PropertyControlDescriptor,
             '勿扰期间开启水泵',
@@ -4045,7 +4042,7 @@ export struct DeviceDetailPage {
         )
       }
       if (this.findExtendedByKey('14.1') !== null) {
-        Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+        Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
         this.tankToggleRow(
           this.findExtendedByKey('14.1') as PropertyControlDescriptor,
           '机身指示灯',
@@ -4057,7 +4054,7 @@ export struct DeviceDetailPage {
         }
       }
       if (this.findExtendedByKey('13.1') !== null) {
-        Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+        Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
         this.tankToggleRow(
           this.findExtendedByKey('13.1') as PropertyControlDescriptor,
           '提示音',
@@ -4065,7 +4062,7 @@ export struct DeviceDetailPage {
         )
       }
       if (this.findExtendedByKey('16.1') !== null) {
-        Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+        Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
         this.tankToggleRow(
           this.findExtendedByKey('16.1') as PropertyControlDescriptor,
           '童锁',
@@ -4114,7 +4111,7 @@ export struct DeviceDetailPage {
       })
 
       if (this.showTankDiagnostics) {
-        Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+        Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
         if (this.findExtendedByKey('4.4') !== null) {
           this.tankReadOnlyRow('今日水草灯时长', tankReading('4.4', this.valueByKey('4.4')))
         }
@@ -4131,7 +4128,7 @@ export struct DeviceDetailPage {
           this.tankReadOnlyRow('配网时间', tankReading('17.1', this.valueByKey('17.1')))
         }
         if (this.findExtendedByKey('4.2') !== null || this.findExtendedByKey('4.5') !== null || this.findExtendedByKey('4.6') !== null) {
-          Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+          Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
           Text('自定义灯效预览（仅编辑自定义模式时使用）')
             .fontSize(12)
             .fontColor(HwColor.textSecondary)
@@ -4347,7 +4344,7 @@ export struct DeviceDetailPage {
   private tankTempStatusBg(): ResourceColor {
     const c = this.tankTempCelsius();
     if (c === undefined) {
-      return this.isDarkMode ? '#222E3C' : '#E8F0F7';
+      return this.isDarkMode ? '#222327' : '#E8F0F7';
     }
     if (c < 18) {
       return this.isDarkMode ? '#220284C7' : '#1A0EA5E9';
@@ -4372,7 +4369,7 @@ export struct DeviceDetailPage {
   private lightOrbColors(): Array<[ResourceColor, number]> {
     if (!this.isMainPowerOn()) {
       return this.isDarkMode
-        ? [['#283340', 0.0], ['#1C2530', 1.0]]
+        ? [['#283340', 0.0], ['#1B1C1F', 1.0]]
         : [['#E8EFF6', 0.0], ['#D8E2ED', 1.0]];
     }
     const k = this.lightColorTempKelvin();
@@ -4472,7 +4469,7 @@ export struct DeviceDetailPage {
         if (!this.showExtended || this.filterStatus(id) !== '已过期') {
           Column({ space: 8 }) {
             if ((idx ?? 0) > 0) {
-              Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6').margin({ bottom: 4 })
+              Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6').margin({ bottom: 4 })
             }
             Row({ space: 8 }) {
               Text(id === 10 ? '物理滤材' : '生化滤材')
@@ -4507,7 +4504,7 @@ export struct DeviceDetailPage {
                 .width('100%')
                 .height(6)
                 .color(this.filterHealthColor(id))
-                .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+                .backgroundColor(this.isDarkMode ? '#2A2B30' : '#E5EDF5')
                 .style({ strokeWidth: 6 })
             }
           }
@@ -4682,7 +4679,7 @@ export struct DeviceDetailPage {
         }
         .padding({ left: 9, right: 10, top: 5, bottom: 5 })
         .borderRadius(14)
-        .backgroundColor(this.isDarkMode ? '#1C2632' : '#99FFFFFF')
+        .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#99FFFFFF')
       }
       .alignItems(VerticalAlign.Center)
     }
@@ -4710,7 +4707,7 @@ export struct DeviceDetailPage {
             width: 1.5,
             color: this.isMainPowerOn()
               ? '#80FFFFFF'
-              : (this.isDarkMode ? '#2E3A47' : '#D5E0EB')
+              : (this.isDarkMode ? '#2E2F33' : '#D5E0EB')
           })
           .shadow(this.isMainPowerOn()
             ? { radius: 20, color: '#45FFB830', offsetX: 0, offsetY: 4 }
@@ -4765,7 +4762,7 @@ export struct DeviceDetailPage {
           }
           .padding({ left: 10, right: 10, top: 5, bottom: 5 })
           .borderRadius(14)
-          .backgroundColor(this.isDarkMode ? '#202B37' : '#B8FFFFFF')
+          .backgroundColor(this.isDarkMode ? '#222327' : '#B8FFFFFF')
         }
         if (this.findLightModeControl() !== null &&
           this.hasReadableValue(this.findLightModeControl() as PropertyControlDescriptor)) {
@@ -4775,7 +4772,7 @@ export struct DeviceDetailPage {
             .fontColor(HwColor.textPrimary)
             .padding({ left: 10, right: 10, top: 5, bottom: 5 })
             .borderRadius(14)
-            .backgroundColor(this.isDarkMode ? '#202B37' : '#FFFFFF')
+            .backgroundColor(this.isDarkMode ? '#222327' : '#FFFFFF')
         }
         if ((this.findLightColorTempControl() === null ||
           !this.hasReadableValue(this.findLightColorTempControl() as PropertyControlDescriptor)) &&
@@ -4819,7 +4816,7 @@ export struct DeviceDetailPage {
                   color: this.tankEditValue(control) ===
                     mode.id
                     ? HwColor.primary
-                    : (this.isDarkMode ? '#2E3A47' : '#E6ECF2')
+                    : (this.isDarkMode ? '#2E2F33' : '#E6ECF2')
                 })
                 .shadow(this.tankEditValue(control) === mode.id
                   ? { radius: 10, color: '#330A59F7', offsetX: 0, offsetY: 3 }
@@ -4964,7 +4961,7 @@ export struct DeviceDetailPage {
             if (control.type !== CapabilityControlType.READOUT || this.hasReadableValue(control)) {
               Column() {
                 if ((index ?? 0) > 0) {
-                  Divider().color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+                  Divider().color(this.isDarkMode ? '#26272A' : '#EFF2F6')
                 }
                 if (this.device?.model === 'hfjh.fishbowl.m100' && control.siid === 7 && control.piid === 2) {
                   this.tankTime(control)
@@ -5787,7 +5784,7 @@ export struct DeviceDetailPage {
       .fontColor(highlighted ? HwColor.primary : HwColor.textSecondary)
       .padding({ left: 12, right: 12, top: 5, bottom: 5 })
       .borderRadius(14)
-      .backgroundColor(highlighted ? HwColor.accentFill : (this.isDarkMode ? '#202B37' : '#FFFFFF'))
+      .backgroundColor(highlighted ? HwColor.accentFill : (this.isDarkMode ? '#222327' : '#FFFFFF'))
   }
 
   @Builder
@@ -6338,7 +6335,7 @@ export struct DeviceDetailPage {
       .height(48)
       .borderRadius(24)
       .backgroundColor(this.airerMotionKind === kind ? HwColor.primary :
-        (this.isDarkMode ? '#222C37' : '#F0F4F8'))
+        (this.isDarkMode ? '#222327' : '#F0F4F8'))
       Text(label)
         .fontWeight(this.airerMotionKind === kind ? FontWeight.Medium : this.appFontWeight())
         .fontSize(14)
@@ -6487,7 +6484,7 @@ export struct DeviceDetailPage {
       .height(42)
       .borderRadius(21)
       .backgroundColor(this.isWirelessPowerControl(control) ? HwColor.accentFill :
-        (this.powerState(control) === true ? HwColor.primary : (this.isDarkMode ? '#2C3744' : '#EAF0F5')))
+        (this.powerState(control) === true ? HwColor.primary : (this.isDarkMode ? '#2A2B30' : '#EAF0F5')))
     }
     .width('100%')
     .padding(12)
@@ -6548,7 +6545,7 @@ export struct DeviceDetailPage {
       .height(56)
       .borderRadius(28)
       .backgroundColor(this.isWirelessPowerControl(control) ? HwColor.accentFill :
-        (this.powerState(control) === true ? HwColor.primary : (this.isDarkMode ? '#2C3744' : '#EAF0F5')))
+        (this.powerState(control) === true ? HwColor.primary : (this.isDarkMode ? '#2A2B30' : '#EAF0F5')))
     }
     .width('100%')
     .padding(20)
@@ -6717,7 +6714,7 @@ export struct DeviceDetailPage {
       ForEach(this.actions, (action: ActionControlDescriptor, index?: number) => {
         if ((index ?? 0) > 0) {
           Divider()
-            .color(this.isDarkMode ? '#26303B' : '#EFF2F6')
+            .color(this.isDarkMode ? '#26272A' : '#EFF2F6')
             .margin({ left: 16, right: 16 })
         }
         this.actionItem(action)
@@ -6871,7 +6868,7 @@ export struct DeviceDetailPage {
               .height(38)
               .borderRadius(12)
               .backgroundColor(this.optionIndexOf(arg, this.getActionArgumentValue(action, arg.piid)) === (index ?? -1)
-                ? (this.isDarkMode ? '#2A3848' : '#FFFFFF')
+                ? (this.isDarkMode ? '#2A2B30' : '#FFFFFF')
                 : Color.Transparent)
               .shadow(this.optionIndexOf(arg, this.getActionArgumentValue(action, arg.piid)) === (index ?? -1)
                 ? { radius: 6, color: this.isDarkMode ? '#38000000' : '#14000000', offsetX: 0, offsetY: 2 }
@@ -6886,7 +6883,7 @@ export struct DeviceDetailPage {
         .width('100%')
         .padding(4)
         .borderRadius(16)
-        .backgroundColor(this.isDarkMode ? '#1C2530' : '#EEF3F8')
+        .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#EEF3F8')
       } else {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(arg.options, (option: string, index?: number) => {
@@ -6903,7 +6900,7 @@ export struct DeviceDetailPage {
               .padding({ left: 14, right: 14, top: 8, bottom: 8 })
               .borderRadius(13)
               .backgroundColor(this.optionIndexOf(arg, this.getActionArgumentValue(action, arg.piid)) === (index ?? -1)
-                ? HwColor.accentFill : (this.isDarkMode ? '#222C37' : '#F0F4F8'))
+                ? HwColor.accentFill : (this.isDarkMode ? '#222327' : '#F0F4F8'))
               .border({
                 width: 1,
                 color: this.optionIndexOf(arg, this.getActionArgumentValue(action, arg.piid)) === (index ?? -1)
@@ -7193,7 +7190,7 @@ export struct DeviceDetailPage {
                     .layoutWeight(1)
                     .padding({ top: 10, bottom: 10, left: 6, right: 6 })
                     .borderRadius(14)
-                    .backgroundColor(this.isDarkMode ? '#1C2632' : '#F3F7FB')
+                    .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#F3F7FB')
 
                     Column({ space: 4 }) {
                       Text(this.monthEnergy)
@@ -7209,7 +7206,7 @@ export struct DeviceDetailPage {
                     .layoutWeight(1)
                     .padding({ top: 10, bottom: 10, left: 6, right: 6 })
                     .borderRadius(14)
-                    .backgroundColor(this.isDarkMode ? '#1C2632' : '#F3F7FB')
+                    .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#F3F7FB')
 
                     Column({ space: 4 }) {
                       Text(this.currentPower)
@@ -7225,7 +7222,7 @@ export struct DeviceDetailPage {
                     .layoutWeight(1)
                     .padding({ top: 10, bottom: 10, left: 6, right: 6 })
                     .borderRadius(14)
-                    .backgroundColor(this.isDarkMode ? '#1C2632' : '#F3F7FB')
+                    .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#F3F7FB')
                   }
                   .width('100%')
                 }

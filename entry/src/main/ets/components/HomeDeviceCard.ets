@@ -137,7 +137,7 @@ export struct HomeDeviceCard {
     .height(44)
     .padding(0)
     .backgroundColor(this.airerMotionKind === kind ? HwColor.primary :
-      (this.isDarkMode ? '#2C3A48' : '#EAF0F5'))
+      (this.isDarkMode ? '#2A2B30' : '#EAF0F5'))
     .enabled(this.online && !this.airerBusy)
     .accessibilityText(label + this.displayName)
     .onClick(() => {
@@ -227,7 +227,7 @@ export struct HomeDeviceCard {
         }
         .width(48).height(28).padding(3).borderRadius(14)
         .justifyContent(this.isPowerOn ? FlexAlign.End : FlexAlign.Start)
-        .backgroundColor(this.isPowerOn ? HwColor.primary : (this.isDarkMode ? '#526273' : '#CDD2D8'))
+        .backgroundColor(this.isPowerOn ? HwColor.primary : (this.isDarkMode ? '#3E3F44' : '#CDD2D8'))
       } else {
         Stack() {
           SymbolGlyph(this.isWirelessSwitch ? $r('sys.symbol.hand_tap') :
@@ -238,7 +238,7 @@ export struct HomeDeviceCard {
         }
         .width(this.appearance === 'tank' ? 42 : 38).aspectRatio(1).borderRadius(24)
         .backgroundColor(this.isWirelessSwitch ? HwColor.accentFill :
-          (this.isPowerOn && this.isPowerKnown ? '#00BAFA' : (this.isDarkMode ? '#435367' : '#E3EBF3')))
+          (this.isPowerOn && this.isPowerKnown ? '#00BAFA' : (this.isDarkMode ? '#3A3B40' : '#E3EBF3')))
       }
     }
     .width(48).height(48).padding(0).backgroundColor(Color.Transparent)
@@ -470,7 +470,7 @@ export struct HomeDeviceCard {
     .height(40)
     .responseRegion({ x: -4, y: -4, width: 48, height: 48 })
     .backgroundColor(this.isWirelessSwitch ? HwColor.accentFill :
-      (this.isPowerOn && this.isPowerKnown ? HwColor.primary : (this.isDarkMode ? '#2C3A48' : '#D9E5F0')))
+      (this.isPowerOn && this.isPowerKnown ? HwColor.primary : (this.isDarkMode ? '#2A2B30' : '#D9E5F0')))
     .animation({ duration: 240, curve: Curve.EaseInOut })
     .accessibilityText(this.displayName + '，' + this.statusText +
       (this.isWirelessSwitch ? '，发送单击' : (this.isPowerKnown ? '，切换电源' : '，刷新状态')))

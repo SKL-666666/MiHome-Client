@@ -22,7 +22,7 @@ export const WALLPAPER_PRESETS: WallpaperPresetOption[] = [
     id: '',
     label: '纯净',
     lightColors: [['#F5F7FA', 0.0], ['#EEF2F7', 1.0]],
-    darkColors: [['#11161C', 0.0], ['#0D1217', 1.0]]
+    darkColors: [['#121214', 0.0], ['#0D0D0F', 1.0]]
   },
   {
     id: 'aurora',
@@ -174,7 +174,12 @@ export struct AppBackground {
         Column()
           .width('100%')
           .height('100%')
-          .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
+          .linearGradient({
+            angle: 180,
+            colors: this.isDarkMode
+              ? [['#1F2023', 0.0], ['#18191C', 0.5], ['#121214', 1.0]]
+              : [['#D9E8F8', 0.0], ['#E3EFFB', 0.5], ['#E8F1FB', 1.0]]
+          })
       }
     }
     .width('100%')

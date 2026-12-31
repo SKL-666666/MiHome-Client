@@ -129,7 +129,7 @@ struct HomeLayoutPage {
         Column().width('100%').height('100%').backgroundColor(this.dark ? '#8505111D' : '#4405111D')
       } else if (this.draft === 'classic') {
         Column().width('100%').height('100%')
-          .linearGradient({ angle: 180, colors: [['#376E9D', 0], [this.dark ? '#14283F' : '#DDEFFB', 0.65]] })
+          .linearGradient({ angle: 180, colors: [[this.dark ? '#2A2C30' : '#D9E8F8', 0], [this.dark ? '#16171A' : '#E8F1FB', 0.65]] })
       } else {
         Image(wallpaperSource(this.homeWallpapers[this.draft], this.draft, this.dark)).width('100%')
           .height(this.draft === 'rooms' ? 109 : 78).objectFit(ImageFit.Cover)

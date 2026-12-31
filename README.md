@@ -2,9 +2,9 @@
 
 米居是一个开源的第三方米家客户端，适用于 HarmonyOS 5、6 和 7 手机。用米家 App 扫码登录后，可以查看家里的设备、控制开关、执行场景，也可以把常用设备放到手机桌面。
 
-> **代码基线**：米居（[SKL-666666/MiHome-Client](https://github.com/SKL-666666/MiHome-Client)）是 [Zhiju-Harmony](https://github.com/VitoCoooper/Zhiju-Harmony) 与 [HomoHome](https://github.com/GroughG/HomoHome) 的代码上游。自 v1.5.0 起，米居以最下游 [HomoHome v1.5.0](https://github.com/GroughG/HomoHome) 的代码为基础，将下游演进合回上游，完全替换旧的米居实现。遵循 GPL-3.0-or-later，原始代码版权归上游作者及贡献者所有。
+> **关于米居**：米居（[SKL-666666/MiHome-Client](https://github.com/SKL-666666/MiHome-Client)）由米居项目独立维护，是一款面向 HarmonyOS 的第三方开源米家客户端，项目采用 GPL-3.0-or-later 许可。
 
-[下载最新版本](https://github.com/SKL-666666/MiHome-Client/releases) · [基础项目 HomoHome](https://github.com/GroughG/HomoHome) · [上游项目](https://github.com/VitoCoooper/Zhiju-Harmony) · [侧载安装指南](docs/侧载安装指南.md) · [版本计划](ROADMAP.md)
+[下载最新版本](https://github.com/SKL-666666/MiHome-Client/releases) · [问题反馈](https://github.com/SKL-666666/MiHome-Client/issues) · [侧载安装指南](docs/侧载安装指南.md) · [版本计划](ROADMAP.md)
 
 ## 项目优点
 
@@ -69,23 +69,21 @@ hdc install -r miju-v1.5.0-signed.hap
 
 ## 更新记录
 
-### v1.5.0（米居基线切换）
+### v1.5.0
 
-- 米居以 HomoHome v1.5.0 的代码为基础整仓替换旧实现，包名保持 `com.miju.client`，版本升至 1.5.0（1001500）。
-- 功能对齐 HomoHome v1.5.0：设备卡片重构、拆分按键按房间管理、灯控「开启中」标签、半屏弹层实时定高、账号资料修复、晾衣架控制、设备动作弹层精简、统一弹层视觉、设置页精简。
-- 保持旧版兼容：同包名 `com.miju.client`、同 EntryAbility、同签名配置、同 `zhiju://` / `mijia://` 快捷指令 scheme，覆盖安装可保留登录数据；米居旧版（v1.2.0）自有实现不再保留在工作树中（需要时可在 git 历史 `ae9c465` 查看）。功能以 HomoHome v1.5.0 为准，含 LAN 优先控制、写后回读、离线保护、规格缓存、消息/耗材中心与温湿度历史曲线。
-- 补回设置页「平滑切换」开关，并接通原有半成品配置：设置页「默认打开页面」可循环切换启动页签，信息页底部增加「信息页排除设备」入口。
+- **全新界面**：设备卡片视觉全面重构，单行文字开关改为整行卡片；拆分按键按房间管理；灯控「开启中」标签；半屏弹层按内容实时定高；设备动作弹层精简；设置页精简；「我的」页面新增账号资料卡与家庭卡片。
+- **控制链路升级**：局域网优先控制，超时或失败自动回退云端；批量状态并发同步与写后回读；离线保护更完善；设备规格本地缓存；多键开关、智能面板可按键拆分并单独归属本地房间；晾衣架、鱼缸喂食/灯光/水泵定时控制；温湿度历史曲线；云端场景启停状态。
+- **原生 HarmonyOS 体验**：HarmonyOS 7 (API 26) 原生 uiMaterial 沉浸光感材质、光随指动、交互形变与智感握姿单手布局；碰一碰分享与隔空传送；桌面双服务卡片（家庭概览 / 快捷场景）；小艺与 NFC 快捷指令；深浅色跟随系统、自定义背景与字体。
+- **兼容与延续**：保持包名 `com.miju.client`、EntryAbility、签名配置与 `zhiju://` / `mijia://` 快捷指令 scheme 不变，覆盖安装保留登录数据。补回设置页「平滑切换」开关，并接通「默认打开页面」与「信息页排除设备」入口；修复账号资料显示、通知与耗材数据等多项问题。
+- 本次更新参考了上游项目鸿米家（miha_hm）和下游项目 HomoHome，特此感谢。
 
-### HomoHome 基线历史（v1.5.0 之前，源自 HomoHome）
+### v1.2.0
 
-- **v1.4.0**：首页可选经典网格、房间列表或场景大卡；三套布局可分别选照片，8 款预设和鱼缸有昼夜版本；支持更换 12 款桌面图标；多键开关按键可单独改名；桌面卡片支持刷新开关状态；小米路由器新增局域网管理入口。
-- 说明：HomoHome v1.5.0 移除了多布局/壁纸与更换桌面图标的入口（部分代码与壁纸文件仍在但未启用，备选图标资源已删除），默认仅经典网格。
-- **v1.3.3**：多键开关和智能面板可以按键拆分到首页；2×2 桌面卡片可单独选设备，2×4 可并排看两台温湿度计；房间页支持设备名搜索与在线数；米家智能鱼缸 M100 支持定时喂食、开关灯和开关水泵。
-- **v1.3.2**：鱼缸灯光/水泵/喂食定时；桌面卡片温湿度与鱼缸水温显示；隐藏设备恢复；HarmonyOS 5/6 背景显示修复。
-- **v1.3.1**：新增 6 套背景，深浅色跟随系统，顶栏/卡片可透出自定义背景；设备管理支持搜索与在线筛选；局域网请求超时后回退云端（10s→2s）；修复开关状态不同步。
-- **v1.3.0**：上游更名为智居；HarmonyOS 7 新增沉浸光感、碰一碰分享、隔空传送和快捷手势；新增桌面卡片、小艺和 NFC 快捷指令；设备详情新增灯光色温预览和鱼缸滤材寿命显示；首页批量读取状态、LAN 优先控制。
-- **v1.2.0**：首页新增设备快捷开关和房间拖动排序；温湿度概览改为环境设备读数范围；设备详情常用控制/读数前置、「更多功能」折叠；红外指令集中在「动作」页签；设备规格本地缓存；创建场景显示家庭和房间；设备管理支持选择米家已有房间。
-- **v1.1.0**：「智能」页默认显示自动化场景；「关于」页新增版本说明、致谢和开源许可。
+- 首页新增设备快捷开关与房间长按拖动排序；温湿度概览改为环境设备读数范围；设备详情常用控制/读数前置、「更多功能」折叠；红外指令集中在「动作」页签；设备规格本地缓存；创建场景显示家庭和房间；设备管理支持选择米家已有房间；新增消息/提醒/耗材/统计；深色模式、自定义背景与字体。
+
+### v1.1.0
+
+- 「智能」页默认显示自动化场景；「关于」页新增版本说明、致谢和开源许可。
 
 ## 从源码构建
 
@@ -100,11 +98,11 @@ hvigorw --mode module -p module=entry@default -p product=default assembleHap
 
 签名后的文件位于 `entry/build/default/outputs/default/entry-default-signed.hap`。
 
-## 代码上游和许可
+## 开源与致谢
 
-- 米居旧代码（v1.2.0 及以前）：https://github.com/SKL-666666/MiHome-Client
-- 基础代码（v1.5.0 起整仓采用）：[HomoHome v1.5.0](https://github.com/GroughG/HomoHome)，作者 GroughG
-- HomoHome 的代码上游：[VitoCoooper/Zhiju-Harmony](https://github.com/VitoCoooper/Zhiju-Harmony)
-- 更早的原项目：[MrCashmere/miha_hm](https://github.com/MrCashmere/miha_hm)
+- 米居 MiJu 项目主页：https://github.com/SKL-666666/MiHome-Client
+- 问题反馈与建议：https://github.com/SKL-666666/MiHome-Client/issues
 
-原始代码版权归上游作者及贡献者所有。本项目采用 [GPL v3](LICENSE) 许可，仅供学习交流，与小米官方无关。使用本项目产生的账号、设备与数据安全风险请自行承担。米家及相关名称版权归其各自所有者所有。
+本项目采用 [GPL v3](LICENSE) 许可，仅供学习交流，与小米官方无关。使用本项目产生的账号、设备与数据安全风险请自行承担。米家及相关名称版权归其各自所有者所有。
+
+本次更新参考了上游项目鸿米家（miha_hm，https://github.com/MrCashmere/miha_hm）和下游项目 HomoHome（https://github.com/GroughG/HomoHome），特此感谢。

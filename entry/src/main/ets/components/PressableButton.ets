@@ -41,7 +41,7 @@ export struct PressableButton {
     if (this.role === ButtonRole.ERROR) {
       return this.emphasized ? HwColor.danger : (this.isDarkMode ? '#332022' : '#FDECEC');
     }
-    return this.emphasized ? HwColor.primary : (this.isDarkMode ? '#252E38' : '#EBF0F5');
+    return this.emphasized ? HwColor.primary : (this.isDarkMode ? '#26272B' : '#EBF0F5');
   }
 
   private buttonFg(): ResourceColor {

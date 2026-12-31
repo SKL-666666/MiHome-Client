@@ -43,7 +43,7 @@ export struct HomeCloudMessageCard {
       .borderRadius(12)
       .backgroundColor(this.unread
         ? HwColor.accentFill
-        : (this.isDarkMode ? '#252E38' : '#F2F4F7'))
+        : (this.isDarkMode ? '#26272B' : '#F2F4F7'))
       Column({ space: 4 }) {
         Row({ space: 8 }) {
           Text(this.title)

@@ -385,7 +385,7 @@ export struct PropertyControl {
     .width('100%')
     .padding(3)
     .borderRadius(14)
-    .backgroundColor(this.isDarkMode ? '#2C3744' : '#EDF2F6')
+    .backgroundColor(this.isDarkMode ? '#2A2B30' : '#EDF2F6')
     .enabled(this.control.writable)
   }
 
@@ -435,7 +435,7 @@ export struct PropertyControl {
         { color: '#B8DCFF', offset: 1.0 }
       ]);
     }
-    return this.isDarkMode ? '#293545' : '#E5EDF5';
+    return this.isDarkMode ? '#2A2B30' : '#E5EDF5';
   }
 
   private sliderSelectedColor(): ResourceColor | LinearGradient {
@@ -644,7 +644,7 @@ export struct PropertyControl {
     if (tone === 'warn') {
       return this.isDarkMode ? '#2BF59E0B' : '#1CF59E0B';
     }
-    return this.isDarkMode ? '#24303E' : '#EEF2F6';
+    return this.isDarkMode ? '#26272B' : '#EEF2F6';
   }
 
   @Builder
@@ -658,7 +658,7 @@ export struct PropertyControl {
             .borderRadius(1.5)
             .backgroundColor(barIdx <= level
               ? (selected ? HwColor.primary : (this.isDarkMode ? '#8DA2B8' : '#7A8CA0'))
-              : (this.isDarkMode ? '#2C3745' : '#D4DDE7'))
+              : (this.isDarkMode ? '#2A2B30' : '#D4DDE7'))
         }, (barIdx: number) => `lb_${barIdx}`)
     }
     .alignItems(VerticalAlign.Bottom)
@@ -759,7 +759,7 @@ export struct PropertyControl {
                 .height(6)
                 .fill(this.isOptionSelected(index ?? 0)
                   ? this.optionAccentColor(option)
-                  : (this.isDarkMode ? '#4A5A6D' : '#C2CEDB'))
+                  : (this.isDarkMode ? '#3E3F44' : '#C2CEDB'))
             }
             Text(option)
               .fontFamily(this.appFontFamily(option))
@@ -778,7 +778,7 @@ export struct PropertyControl {
           .padding({ left: 6, right: 6 })
           .borderRadius(12)
           .backgroundColor(this.isOptionSelected(index ?? 0)
-            ? (this.isDarkMode ? '#2A3848' : '#FFFFFF')
+            ? (this.isDarkMode ? '#2A2B30' : '#FFFFFF')
             : Color.Transparent)
           .shadow(this.isOptionSelected(index ?? 0)
             ? { radius: 8, color: this.isDarkMode ? '#38000000' : '#14000000', offsetX: 0, offsetY: 2 }
@@ -797,7 +797,7 @@ export struct PropertyControl {
       .width('100%')
       .padding(4)
       .borderRadius(16)
-      .backgroundColor(this.isDarkMode ? '#1C2530' : '#EEF3F8')
+      .backgroundColor(this.isDarkMode ? '#1B1C1F' : '#EEF3F8')
     } else {
       Flex({
         wrap: FlexWrap.Wrap,
@@ -828,7 +828,7 @@ export struct PropertyControl {
           .padding({ left: 14, right: 14, top: 7, bottom: 7 })
           .borderRadius(13)
           .backgroundColor(this.isOptionSelected(index ?? 0)
-            ? HwColor.accentFill : (this.isDarkMode ? '#222C37' : '#F0F4F8'))
+            ? HwColor.accentFill : (this.isDarkMode ? '#222327' : '#F0F4F8'))
           .border({
             width: 1,
             color: this.isOptionSelected(index ?? 0)
@@ -909,7 +909,7 @@ export struct PropertyControl {
           .width('100%')
           .height(6)
           .color(this.percentProgressColor(this.readoutPercentValue() as number))
-          .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+          .backgroundColor(this.isDarkMode ? '#2A2B30' : '#E5EDF5')
           .style({ strokeWidth: 6 })
       }
       .width('100%')
@@ -1093,7 +1093,7 @@ export struct PropertyControl {
           .width(64)
           .height(6)
           .color(this.percentProgressColor(this.readoutPercentValue() as number))
-          .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+          .backgroundColor(this.isDarkMode ? '#2A2B30' : '#E5EDF5')
           .style({ strokeWidth: 6 })
         Text(this.readoutText())
           .fontFamily(this.appFontFamily(this.readoutText()))

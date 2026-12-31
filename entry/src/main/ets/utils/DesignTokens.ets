@@ -30,17 +30,17 @@ export interface HwColorPalette {
 }
 
 export const HwSurfaceLight: string = '#FFFFFF';
-export const HwSurfaceDark: string = '#22334F';
+export const HwSurfaceDark: string = '#1F2023';
 export const HwHomeCardLight: string = '#DEFFFFFF';
-export const HwHomeCardDark: string = '#CC22334F';
+export const HwHomeCardDark: string = '#CC1F2023';
 
 export const HwColor: HwColorPalette = {
   primary: '#3379B7',         // 米居主题蓝（旧版米家浅蓝白方案）
   solid: '#3379B7',
   accentText: '#3379B7',
   accentFill: '#E1EDF9',
-  background: '#DCEAF8',
-  backgroundDark: '#1A2D44',
+  background: '#E8F1FB',
+  backgroundDark: '#121214',
   surface: HwSurfaceLight,
   textPrimary: '#1A1A1A',
   textSecondary: '#7A8089',
@@ -50,7 +50,7 @@ export const HwColor: HwColorPalette = {
 
 /** 首页顶栏与天空渐变 */
 export const MijiaHeaderGradient: string[] = ['#2F658C', '#3B7094', '#46789C'];
-export const MijiaHeaderGradientDark: string[] = ['#0E1E30', '#13273D', '#111923'];
+export const MijiaHeaderGradientDark: string[] = ['#1B1C1F', '#232428', '#1A1B1E'];
 
 /** 通用内容卡（随浅/深色主题切换：白卡 / 深灰卡） */
 export let MijiaOverviewCard: string = '#FFFFFF';
@@ -70,20 +70,20 @@ export let MijiaSheetBackground: string = '#E3EAF4';
  * 重建时读取到的是这里写入的最新值。
  */
 export function applyAppTheme(isDark: boolean): void {
-  HwColor.accentText = isDark ? '#8FB4FF' : '#3379B7';
-  HwColor.accentFill = isDark ? '#1E3552' : '#E1EDF9';
+  HwColor.accentText = isDark ? '#93B7F2' : '#3379B7';
+  HwColor.accentFill = isDark ? '#2A2C31' : '#E1EDF9';
   HwColor.primary = '#3379B7';
-  HwColor.background = isDark ? '#1A2D44' : '#DCEAF8';
+  HwColor.background = isDark ? '#121214' : '#E8F1FB';
   HwColor.surface = isDark ? HwSurfaceDark : HwSurfaceLight;
-  HwColor.textPrimary = isDark ? '#EDF1F7' : '#1A1A1A';
-  HwColor.textSecondary = isDark ? '#9BA8BC' : '#7A8089';
-  MijiaOverviewCard = isDark ? '#22334F' : '#FFFFFF';
-  MijiaOverviewCardPressed = isDark ? '#2A3C5A' : '#EEF2F6';
-  MijiaOverviewCardText = isDark ? '#EDF1F7' : '#1A1A1A';
-  MijiaOverviewCardValue = isDark ? '#A9D4FF' : '#3379B7';
-  MijiaDarkSubText = isDark ? '#A9B4C4' : '#7A8089';
-  MijiaSheetBackground = isDark ? '#2A3B58' : '#E3EAF4';
-  HwGlassCardColor.surface = isDark ? '#26364F' : '#E8F0F8';
+  HwColor.textPrimary = isDark ? '#ECECEF' : '#1A1A1A';
+  HwColor.textSecondary = isDark ? '#9A9BA1' : '#7A8089';
+  MijiaOverviewCard = isDark ? '#1F2023' : '#FFFFFF';
+  MijiaOverviewCardPressed = isDark ? '#2A2B30' : '#EEF2F6';
+  MijiaOverviewCardText = isDark ? '#F2F2F4' : '#1A1A1A';
+  MijiaOverviewCardValue = isDark ? '#9DC0F5' : '#3379B7';
+  MijiaDarkSubText = isDark ? '#9A9BA1' : '#7A8089';
+  MijiaSheetBackground = isDark ? '#232427' : '#E3EAF4';
+  HwGlassCardColor.surface = isDark ? '#27282C' : '#F2F7FD';
 }
 
 /** 兼容旧引用（深色主题已回退，保留符号避免遗留编译失败） */
@@ -144,6 +144,6 @@ export interface HwGlassCardPalette {
 }
 
 export const HwGlassCardColor: HwGlassCardPalette = {
-  surface: '#E8F0F8',
+  surface: '#F2F7FD',
   border: '#1A3379B7'
 };

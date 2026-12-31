@@ -174,7 +174,7 @@ struct LoginPage {
           .width(72)
           .height(72)
           .borderRadius(20)
-          .backgroundColor(this.isDarkMode ? '#1A3447' : '#E8F6FD')
+          .backgroundColor(this.isDarkMode ? '#242528' : '#E8F6FD')
 
           Text(this.errorMessage.length > 0 ? '登录未完成' : '扫码登录小米账号')
             .fontFamily(this.appFontFamily(this.errorMessage.length > 0 ? '登录未完成' : '扫码登录小米账号'))
@@ -272,7 +272,7 @@ struct LoginPage {
     .linearGradient({
       angle: 180,
       colors: this.isDarkMode
-        ? [['#0E1E30', 0.0], ['#14283F', 0.55], ['#11161C', 1.0]]
+        ? [['#1B1C1F', 0.0], ['#222327', 0.55], ['#121214', 1.0]]
         : [['#4585C2', 0.0], ['#76B1DC', 0.52], ['#C2DEF2', 1.0]]
     })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

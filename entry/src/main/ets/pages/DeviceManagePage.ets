@@ -277,7 +277,7 @@ export struct DeviceManagePage {
     .padding({ top: 10, bottom: 10 })
     .borderRadius(14)
     .backgroundColor(this.filterMode === mode
-      ? (this.isDarkMode ? '#2B3A4A' : '#CCFFFFFF')
+      ? (this.isDarkMode ? '#2A2B30' : '#CCFFFFFF')
       : Color.Transparent)
     .shadow(this.filterMode === mode
       ? { radius: 8, color: this.isDarkMode ? '#33000000' : '#12000000', offsetX: 0, offsetY: 2 }

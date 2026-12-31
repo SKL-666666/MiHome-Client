@@ -3642,7 +3642,7 @@ struct HomePage {
   }
 
   private useLightHomeHeaderText(): boolean {
-    return this.homeLayout !== 'classic' || !!this.homeWallpapers['classic'] || !this.hasCustomBackground() || this.isDarkMode;
+    return this.isDarkMode || this.homeLayout !== 'classic' || !!this.homeWallpapers['classic'];
   }
 
   private roomPhotoHeight(): number {
@@ -3674,16 +3674,13 @@ struct HomePage {
         .fontFamily(this.appFontFamily(chip.name))
         .fontWeight(this.selectedRoomKey === chip.key ? FontWeight.Medium : FontWeight.Normal)
         .fontSize(this.useOfficialHomeSkin() ? 14 : 16)
-        .fontColor(this.useOfficialHomeSkin()
-          ? (this.selectedRoomKey === chip.key ? '#FFFFFF' : '#B3FFFFFF')
-          : (this.selectedRoomKey === chip.key ? HwColor.primary : HwColor.textSecondary))
+        .fontColor(this.selectedRoomKey === chip.key ? HwColor.primary : HwColor.textSecondary)
         .maxLines(1)
       Row()
         .width(this.useOfficialHomeSkin() ? 12 : (this.homeLayout === 'rooms' ? 35 : 20))
         .height(3)
         .borderRadius(2)
-        .backgroundColor(this.selectedRoomKey === chip.key
-          ? (this.useOfficialHomeSkin() ? '#FFFFFF' : HwColor.primary) : Color.Transparent)
+        .backgroundColor(this.selectedRoomKey === chip.key ? HwColor.primary : Color.Transparent)
     }
     .height(this.useOfficialHomeSkin() ? 40 : 36)
     .padding({
@@ -3989,8 +3986,8 @@ struct HomePage {
         this.hasCustomBackground()
         ? (this.isDarkMode ? [['#660C1117', 0.0], ['#000C1117', 1.0]] : [['#33F6F9FC', 0.0], ['#00F6F9FC', 1.0]])
         : (this.isDarkMode
-          ? [['#FF0E1E30', 0.0], ['#FF12253A', 0.86], ['#0014283F', 1.0]]
-          : [['#FF316998', 0.0], ['#FF437BA8', 0.86], ['#004C84AC', 1.0]])
+          ? [['#FF191A1D', 0.0], ['#FF1E1F22', 0.86], ['#001E1F22', 1.0]]
+          : [['#FFE3EEFA', 0.0], ['#FFE7F0FB', 0.86], ['#00E8F1FB', 1.0]])
     })
     .height(this.homeHeaderHeight())
     .padding({ top: this.statusBarHeight + 6, bottom: 4 })
@@ -4402,7 +4399,7 @@ struct HomePage {
     }
     .width('100%').padding({ left: 6 })
     .border({ width: { bottom: 0.5 }, color: this.isDarkMode ? '#24FFFFFF' : '#12000000' })
-    .backgroundColor(this.isDarkMode ? '#020E1C' : HwColor.surface)
+    .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.surface)
     .onAreaChange((_old: Area, area: Area) => {
       this.sceneFilterTop = Number(area.position.y);
     })
@@ -4423,7 +4420,7 @@ struct HomePage {
         Column().width('100%').height('100%')
           .linearGradient({ angle: 120, colors: !this.isDarkMode ?
             (this.nightScene(name) ? [['#4384B4', 0], ['#2C6599', 1]] : [['#B87344', 0], ['#965434', 1]]) : this.nightScene(name) ?
-            [['#23456A', 0], ['#0B2036', 1]] : [['#764E34', 0], ['#182536', 1]] })
+            [['#2B2C30', 0], ['#141518', 1]] : [['#764E34', 0], ['#1F1E1D', 1]] })
       }
       Row({ space: 10 }) {
         if (this.homeLayout === 'rooms') {
@@ -4437,7 +4434,7 @@ struct HomePage {
       .width('100%').height('100%').alignItems(this.homeLayout === 'rooms' ? VerticalAlign.Center : VerticalAlign.Bottom)
       .padding({ left: 14, right: 46, bottom: this.homeLayout === 'rooms' ? 0 : 15 })
       .linearGradient({ angle: 180, colors: this.homeLayout === 'rooms' ? [[Color.Transparent, 0], [Color.Transparent, 1]] :
-        [['#0004182C', 0.35], [this.isDarkMode ? '#F004182C' : '#CC153147', 1]] })
+        [['#00000000', 0.35], [this.isDarkMode ? '#F0121214' : '#CC153147', 1]] })
       .onClick(() => {
         if (local) {
           this.getUIContext().showAlertDialog({
@@ -6210,7 +6207,7 @@ struct HomePage {
         .width(38)
         .height(38)
         .borderRadius(12)
-        .backgroundColor(this.isDarkMode ? '#332914' : '#FEF3C7')
+        .backgroundColor(HwColor.accentFill)
 
         Column({ space: 2 }) {
           Text(this.lightsOffing ? '正在关灯…' : '一键关灯')
@@ -6549,13 +6546,9 @@ struct HomePage {
           .linearGradient({
             angle: 180,
             colors: [
-              ['#2C608F', 0.0],
-              ['#42739B', 0.26],
-              ['#6792B2', 0.50],
-              ['#7FACC3', 0.74],
-              ['#76A5BF', 0.82],
-              ['#4D859C', 0.92],
-              ['#2C6A7F', 1.0]
+              ['#D9E8F8', 0.0],
+              ['#E3EFFB', 0.45],
+              ['#E8F1FB', 1.0]
             ]
           })
       }
@@ -6594,7 +6587,7 @@ struct HomePage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.useOfficialHomeSkin() ? '#F2F5F8' : Color.Transparent)
+    .backgroundColor(Color.Transparent)
     .layoutWeight(this.isWearable ? 1 : 0)
   }
 
@@ -6887,8 +6880,8 @@ struct HomePage {
       .width('100%').height('100%').padding({ bottom: this.navigationBarHeight })
       .barPosition(BarPosition.End).vertical(false).barOverlap(false)
       .barHeight(56).scrollable(false)
-      .backgroundColor(this.activeTab === 0 && this.isDarkMode ? '#071422' : HwColor.surface)
-      .barBackgroundColor(this.activeTab === 0 && this.isDarkMode ? '#071422' : HwColor.surface)
+      .backgroundColor(this.activeTab === 0 && this.isDarkMode ? '#16171A' : HwColor.surface)
+      .barBackgroundColor(this.activeTab === 0 && this.isDarkMode ? '#16171A' : HwColor.surface)
       .animationDuration(this.homeSmoothSwitch ? 300 : 0)
       .onSelected((index: number) => { this.onTabSelected(index); })
     } else {

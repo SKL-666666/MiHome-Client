@@ -189,7 +189,7 @@ struct ConsumablesPage {
           .width('100%')
           .height(6)
           .color(this.detailColor(detail.percent))
-          .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+          .backgroundColor(this.isDarkMode ? '#2A2B30' : '#E5EDF5')
           .style({ strokeWidth: 6 })
       }
     }
