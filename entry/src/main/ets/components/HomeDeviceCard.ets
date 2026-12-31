@@ -481,7 +481,7 @@ export struct HomeDeviceCard {
 
   /** 官方首页设备卡：在线可控设备为浅色卡（产品图左上、绿色电源钮右上、底部名称与状态）；只读/离线设备为深色卡 */
   private officialCardLight(): boolean {
-    return this.hasQuickSwitch && this.online;
+    return this.hasQuickSwitch && this.online && this.isPowerKnown && this.isPowerOn;
   }
 
   private officialSubline(): string {
@@ -490,7 +490,7 @@ export struct HomeDeviceCard {
       return loc + ' | ' + this.readoutText;
     }
     if (this.showStatus) {
-      return loc + ' ' + this.statusText;
+      return loc + ' | ' + this.statusText;
     }
     return loc;
   }
@@ -564,14 +564,14 @@ export struct HomeDeviceCard {
       .width('100%')
       .alignItems(VerticalAlign.Top)
 
-      Blank().height(2)
+      Blank().layoutWeight(1)
 
       Row({ space: 4 }) {
         Text(this.displayName)
           .fontFamily(this.nameFontFamily)
           .fontWeight(FontWeight.Medium)
           .fontSize(15)
-          .fontColor(this.officialCardLight() ? '#1B1F24' : '#FFFFFF')
+          .fontColor(this.officialCardLight() ? '#1B1F24' : (this.online ? '#FFFFFF' : '#8C98A4'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .flexShrink(1)
@@ -586,17 +586,18 @@ export struct HomeDeviceCard {
 
       Text(this.officialSubline())
         .fontSize(12)
-        .fontColor(this.officialCardLight() ? '#8A8F99' : '#C3CBD5')
+        .fontColor(this.officialCardLight() ? '#8A8F99' : (this.online ? '#C3CBD5' : '#8C98A4'))
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
         .margin({ top: 2 })
     }
     .width('100%')
+    .aspectRatio(1.45)
     .alignItems(HorizontalAlign.Start)
     .padding({ left: 12, right: 12, top: 8, bottom: 8 })
     .borderRadius(20)
-    .backgroundColor(this.officialCardLight() ? '#EDF0F5' : '#374045')
+    .backgroundColor(this.officialCardLight() ? '#F1F3F5' : '#313C46')
     .stateStyles({
       pressed: {
         .opacity(0.84)

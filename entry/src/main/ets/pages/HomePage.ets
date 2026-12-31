@@ -4594,7 +4594,7 @@ struct HomePage {
         locationText: this.cardLocation(card),
         statusText: this.quickStatus(card),
         readoutText: this.useOfficialHomeSkin() ? this.deviceReadoutText(device.did) : '',
-        showStatus: !device.online || (this.quickPowerVersion >= 0 && this.hasQuickSwitch(card)),
+        showStatus: !device.online,
         iconUrl: this.deviceIconVersion >= 0 ? this.resolvedDeviceIcon(device) : '',
         fallbackIcon: this.deviceFallbackIcon(device),
         online: device.online,
