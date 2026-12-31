@@ -24,6 +24,7 @@
 import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
 import { gradientBlurStyle } from '../utils/NavTitleBar';
 import { common } from '@kit.AbilityKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import { resolveAppFontFamily } from '../utils/CustomFonts';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText, MijiaOverviewCardValue } from '../utils/DesignTokens';
@@ -191,6 +192,60 @@ struct SettingsPage {
     this.preferLanControl = false;
     this.wallpaperImage = '';
     this.clearMessage = '已清空所有记住的设置项';
+  }
+
+  /** 清理应用缓存目录中的临时文件（不影响账号、设备、场景与设置） */
+  private confirmClearCache(): void {
+    this.getUIContext().showAlertDialog({
+      title: '清理缓存',
+      message: '将清理临时文件缓存（如已下载的图片与临时数据），不会影响账号登录、设备、场景与偏好设置。',
+      primaryButton: {
+        value: '取消',
+        action: () => {
+        }
+      },
+      secondaryButton: {
+        value: '清理',
+        fontColor: HwColor.primary,
+        action: () => {
+          this.clearAppCache();
+        }
+      }
+    });
+  }
+
+  private clearAppCache(): void {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const cacheDir = context.cacheDir;
+      let removed = 0;
+      let names: string[] = [];
+      try {
+        names = fs.listFileSync(cacheDir);
+      } catch (_err) {
+        names = [];
+      }
+      for (let i = 0; i < names.length; i++) {
+        const path = `${cacheDir}/${names[i]}`;
+        try {
+          if (fs.statSync(path).isDirectory()) {
+            fs.rmdirSync(path);
+          } else {
+            fs.unlinkSync(path);
+          }
+          removed++;
+        } catch (_err) {
+        }
+      }
+      this.clearMessage = removed > 0 ? `已清理 ${removed} 项缓存` : '没有可清理的缓存';
+      try {
+        this.getUIContext().getPromptAction().showToast({ message: this.clearMessage });
+      } catch (_err) {
+      }
+      FeedbackLogService.recordOperation('UI', `清理缓存 ${removed} 项`);
+    } catch (err) {
+      this.clearMessage = '清理缓存失败，请稍后重试';
+    }
   }
 
   refreshIntervalLabel(value: string): string {
@@ -920,9 +975,44 @@ struct SettingsPage {
                 width: cardGlassBorderWidth(this.glassCardEnabled),
                 color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
               })
-              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+                .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
                 .clip(true)
               }
+
+              // 清理缓存
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('清理缓存')
+                    .fontFamily(this.appFontFamily('清理缓存'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('清理临时文件缓存，不影响账号、设备、场景与设置')
+                    .fontFamily(this.appFontFamily('清理临时文件缓存'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.trash'))
+                  .fontSize(18)
+                  .fontColor([HwColor.primary])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
+              .onClick(() => {
+                this.confirmClearCache();
+              })
             }
             .width('100%')
             .constraintSize({
