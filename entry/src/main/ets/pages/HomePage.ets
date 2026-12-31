@@ -6960,10 +6960,10 @@ struct HomePage {
       style: gradientBlurStyle(this.isDarkMode, this.useOfficialHomeSkin()),
       content: {
         title: {
-          mainTitle: this.pageTitle(),
-          subTitle: this.activeTab === 1 && this.selectedHomeName.length > 0
+          mainTitle: this.activeTab === 1 && this.selectedHomeName.length > 0
             ? this.selectedHomeName
-            : undefined
+            : this.pageTitle(),
+          subTitle: undefined
         },
         menu: this.activeTab === 0 ? {
           value: [

@@ -158,7 +158,67 @@ export struct HomeCloudSceneCard {
     })
   }
 
-  build() {
+  /** 官方米家智能页「自动化」卡片：首行标题，次行绿色闹钟 + 执行 + 右侧开关；暗色 #232323 大字卡 */
+  @Builder
+  officialAutoCard() {
+    Column() {
+      Text(this.title)
+        .fontFamily(this.titleFontFamily)
+        .fontWeight(FontWeight.Medium)
+        .fontSize(17)
+        .fontColor(this.isDarkMode ? '#FFFFFF' : '#1B1F24')
+        .lineHeight(24)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+      Row() {
+        Row({ space: 8 }) {
+          SymbolGlyph($r('sys.symbol.alarm_fill'))
+            .fontSize(22)
+            .fontColor([this.isDarkMode ? '#4CD69A' : '#2BB673'])
+          Row({ space: 2 }) {
+            SymbolGlyph($r('sys.symbol.play_fill'))
+              .fontSize(9)
+              .fontColor([this.isDarkMode ? '#8E8E93' : '#98A2AE'])
+            Text('执行')
+              .fontFamily(this.actionFontFamily)
+              .fontSize(12)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.isDarkMode ? '#C7C7CC' : '#5A6470')
+          }
+          .height(28)
+          .padding({ left: 6, right: 8 })
+          .borderRadius(14)
+          .backgroundColor(this.isDarkMode ? '#FFFFFF14' : '#F0F4F9')
+          .alignItems(VerticalAlign.Center)
+          .accessibilityText('执行')
+          .onClick(() => {
+            this.onRun();
+          })
+        }
+        Blank()
+        Toggle({ type: ToggleType.Switch, isOn: this.sceneEnabled })
+          .selectedColor('#33C481')
+          .enabled(!this.toggleBusy)
+          .onChange((isOn: boolean) => {
+            if (isOn !== this.sceneEnabled) {
+              this.onToggleEnabled(isOn);
+            }
+          })
+      }
+      .width('100%')
+      .margin({ top: 12 })
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 15, bottom: 13 })
+    .borderRadius(20)
+    .backgroundColor(this.isDarkMode ? '#232323' : '#FFFFFF')
+    .animation({ duration: 240, curve: Curve.EaseInOut })
+  }
+
+  @Builder
+  manualCard() {
     Row({ space: 14 }) {
       if (this.leftHandMode) {
         this.runPill()
@@ -188,17 +248,6 @@ export struct HomeCloudSceneCard {
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
-
-      if (this.showEnabledToggle) {
-        Toggle({ type: ToggleType.Switch, isOn: this.sceneEnabled })
-          .selectedColor(HwColor.primary)
-          .enabled(!this.toggleBusy)
-          .onChange((isOn: boolean) => {
-            if (isOn !== this.sceneEnabled) {
-              this.onToggleEnabled(isOn);
-            }
-          })
-      }
 
       if (this.leftHandMode) {
         Stack({ alignContent: Alignment.Center }) {
@@ -238,5 +287,13 @@ export struct HomeCloudSceneCard {
         .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
       }
     })
+  }
+
+  build() {
+    if (this.showEnabledToggle) {
+      this.officialAutoCard()
+    } else {
+      this.manualCard()
+    }
   }
 }
