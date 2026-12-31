@@ -5330,7 +5330,7 @@ struct HomePage {
             .border({ width: 2, color: this.isDarkMode ? '#242428' : '#FFFFFF' })
             .margin({ left: -12 })
             .onClick(() => {
-              this.getUIContext().getPromptAction().showToast({ message: '邀请家庭成员请使用米家官方 App' });
+              this.getUIContext().getRouter().pushUrl({ url: 'pages/FamilyMembersPage' });
             })
           }
           .alignItems(VerticalAlign.Center)
@@ -5347,6 +5347,10 @@ struct HomePage {
         })
         .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
         .clip(true)
+        .onClick(() => {
+          FeedbackLogService.recordOperation('UI', '进入家庭成员页');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/FamilyMembersPage' });
+        })
       }
 
       Column() {
@@ -5354,6 +5358,11 @@ struct HomePage {
           FeedbackLogService.recordOperation('UI', '进入耗材中心');
           this.getUIContext().getRouter().pushUrl({ url: 'pages/ConsumablesPage' });
         }, this.consumableLowCount > 0 ? `不足（${this.consumableLowCount}）` : '')
+        Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
+        this.mineCustomIconRow($r('sys.symbol.person_2'), '家庭成员', () => {
+          FeedbackLogService.recordOperation('UI', '进入家庭成员页');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/FamilyMembersPage' });
+        })
         Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
         this.mineCustomIconRow($r('sys.symbol.house'), '房间管理', () => {
           FeedbackLogService.recordOperation('UI', '进入房间管理页');
@@ -5363,6 +5372,21 @@ struct HomePage {
         this.mineCustomIconRow($r('sys.symbol.square_grid_2x2'), '设备管理', () => {
           FeedbackLogService.recordOperation('UI', '进入设备管理页');
           this.pageInfos.pushPathByName('deviceManage', new DeviceManageRouteParam());
+        })
+        Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
+        this.mineCustomIconRow($r('sys.symbol.mic'), '语音控制', () => {
+          FeedbackLogService.recordOperation('UI', '进入语音控制页');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/VoiceControlPage' });
+        })
+        Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
+        this.mineCustomIconRow($r('sys.symbol.wifi_router'), '中枢与网关', () => {
+          FeedbackLogService.recordOperation('UI', '进入中枢与网关页');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/GatewaysPage' });
+        })
+        Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
+        this.mineCustomIconRow($r('sys.symbol.square_on_square_fill'), '连接三方平台', () => {
+          FeedbackLogService.recordOperation('UI', '进入连接三方平台页');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/ThirdPartyPlatformsPage' });
         })
       }
       .width('100%')
@@ -5377,8 +5401,8 @@ struct HomePage {
       .clip(true)
 
       Column() {
-        this.mineCustomIconRow($r('sys.symbol.gearshape'), '设置', () => {
-          FeedbackLogService.recordOperation('UI', '进入设置页');
+        this.mineCustomIconRow($r('sys.symbol.gearshape'), '更多设置', () => {
+          FeedbackLogService.recordOperation('UI', '进入更多设置页');
           this.getUIContext().getRouter().pushUrl({ url: 'pages/SettingsPage' });
         })
         Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
