@@ -18,6 +18,7 @@
     "pages/FamilyMembersPage",
     "pages/VoiceControlPage",
     "pages/GatewaysPage",
-    "pages/ThirdPartyPlatformsPage"
+    "pages/ThirdPartyPlatformsPage",
+    "pages/HomeManagePage"
   ]
 }

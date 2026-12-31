@@ -5479,6 +5479,11 @@ struct HomePage {
           this.getUIContext().getRouter().pushUrl({ url: 'pages/ConsumablesPage' });
         }, this.consumableLowCount > 0 ? `不足（${this.consumableLowCount}）` : '')
         Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
+        this.mineCustomIconRow($r('sys.symbol.house'), '家庭管理', () => {
+          FeedbackLogService.recordOperation('UI', '进入家庭管理页');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/HomeManagePage' });
+        })
+        Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
         this.mineCustomIconRow($r('sys.symbol.person_2'), '家庭成员', () => {
           FeedbackLogService.recordOperation('UI', '进入家庭成员页');
           this.getUIContext().getRouter().pushUrl({ url: 'pages/FamilyMembersPage' });
