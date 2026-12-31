@@ -3830,21 +3830,40 @@ struct HomePage {
 
   @Builder
   roomChipBar() {
-    Scroll() {
-      Row({ space: this.useOfficialHomeSkin() ? 8 : 18 }) {
-        ForEach(this.roomChipsForBar(), (chip: RoomChip) => {
-          this.roomChip(chip)
-        }, (chip: RoomChip) => chip.key)
+    Row() {
+      Scroll() {
+        Row({ space: this.useOfficialHomeSkin() ? 8 : 18 }) {
+          ForEach(this.roomChipsForBar(), (chip: RoomChip) => {
+            this.roomChip(chip)
+          }, (chip: RoomChip) => chip.key)
+        }
+        .height(38)
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: 0, right: 0 })
       }
+      .layoutWeight(1)
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.None)
       .height(38)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: 0, right: 0 })
+
+      // 官方房间标签行右端的 ≡：进入房间管理
+      Stack({ alignContent: Alignment.Center }) {
+        SymbolGlyph($r('sys.symbol.line_3_horizontal'))
+          .fontSize(20)
+          .fontColor([this.useLightHomeHeaderText() ? Color.White : HwColor.textSecondary])
+      }
+      .width(34)
+      .height(38)
+      .accessibilityText('房间管理')
+      .onClick(() => {
+        FeedbackLogService.recordOperation('UI', '首页房间行进入房间管理');
+        this.getUIContext().getRouter().pushUrl({ url: 'pages/RoomsPage' });
+      })
     }
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.None)
     .width('100%')
     .height(38)
+    .alignItems(VerticalAlign.Center)
   }
 
   private hasAnyLightOn(): boolean {
@@ -3869,7 +3888,7 @@ struct HomePage {
   @Builder
   homeHeader() {
     Column({ space: 6 }) {
-      Row({ space: 8 }) {
+      Row({ space: 14 }) {
         Row({ space: 6 }) {
           Text(this.pageTitle())
             .fontFamily(this.appFontFamily(this.pageTitle()))
@@ -3890,17 +3909,14 @@ struct HomePage {
           this.homeSheetKind = 'family'; this.showHomeSheet = true;
         })
 
+        // 官方首页顶部四个无底线性图标：搜索 / 设备 / 消息 / ＋
         Stack({ alignContent: Alignment.Center }) {
           SymbolGlyph($r('sys.symbol.magnifyingglass'))
-            .fontSize(18)
+            .fontSize(22)
             .fontColor([this.useLightHomeHeaderText() ? Color.White : HwColor.textPrimary])
         }
-        .width(36)
+        .width(34)
         .height(36)
-        .borderRadius(18)
-        .backgroundColor(this.homeLayout !== 'classic' ? Color.Transparent : this.useLightHomeHeaderText()
-          ? (this.showHomeSearch ? '#40FFFFFF' : '#24FFFFFF')
-          : (this.showHomeSearch ? '#22000000' : '#12000000'))
         .onClick(() => {
           this.showHomeSearch = !this.showHomeSearch;
           if (this.showHomeSearch && this.homeLayout !== 'classic') {
@@ -3913,22 +3929,38 @@ struct HomePage {
         })
 
         Stack({ alignContent: Alignment.Center }) {
-          if (this.homeLayout === 'scenes') {
-            Column({ space: 4 }) {
-              ForEach([0, 1, 2], (item: number) => {
-                Row().width(3).height(3).borderRadius(2).backgroundColor(Color.White)
-              })
-            }.accessibilityText('设备排序')
-          } else {
-            SymbolGlyph(this.homeLayout === 'rooms' ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.line_3_horizontal'))
-              .fontSize(18)
-              .fontColor([this.useLightHomeHeaderText() ? Color.White : HwColor.textPrimary])
-          }
+          SymbolGlyph($r('sys.symbol.square_grid_2x2'))
+            .fontSize(22)
+            .fontColor([this.useLightHomeHeaderText() ? Color.White : HwColor.textPrimary])
         }
-        .width(36)
+        .width(34)
         .height(36)
-        .borderRadius(18)
-        .backgroundColor(this.homeLayout !== 'classic' ? Color.Transparent : this.useLightHomeHeaderText() ? '#24FFFFFF' : '#12000000')
+        .accessibilityText('房间与设备管理')
+        .onClick(() => {
+          FeedbackLogService.recordOperation('UI', '首页顶部进入房间管理');
+          this.getUIContext().getRouter().pushUrl({ url: 'pages/RoomsPage' });
+        })
+
+        Stack({ alignContent: Alignment.Center }) {
+          SymbolGlyph($r('sys.symbol.bell'))
+            .fontSize(22)
+            .fontColor([this.useLightHomeHeaderText() ? Color.White : HwColor.textPrimary])
+        }
+        .width(34)
+        .height(36)
+        .accessibilityText('消息')
+        .onClick(() => {
+          this.onTabSelected(2);
+        })
+
+        Stack({ alignContent: Alignment.Center }) {
+          SymbolGlyph($r('sys.symbol.plus'))
+            .fontSize(22)
+            .fontColor([this.useLightHomeHeaderText() ? Color.White : HwColor.textPrimary])
+        }
+        .width(34)
+        .height(36)
+        .accessibilityText('设备排序与显示')
         .bindMenu(this.deviceSortMenu())
       }
       .width('100%')
@@ -3957,8 +3989,8 @@ struct HomePage {
         this.hasCustomBackground()
         ? (this.isDarkMode ? [['#660C1117', 0.0], ['#000C1117', 1.0]] : [['#33F6F9FC', 0.0], ['#00F6F9FC', 1.0]])
         : (this.isDarkMode
-          ? [['#FA0E1E30', 0.0], ['#E6112338', 0.78], ['#0014283F', 1.0]]
-          : [['#FA346D9F', 0.0], ['#F2447BA8', 0.78], ['#006BA8D9', 1.0]])
+          ? [['#FF0E1E30', 0.0], ['#FF12253A', 0.86], ['#0014283F', 1.0]]
+          : [['#FF316998', 0.0], ['#FF437BA8', 0.86], ['#004C84AC', 1.0]])
     })
     .height(this.homeHeaderHeight())
     .padding({ top: this.statusBarHeight + 6, bottom: 4 })
@@ -4753,38 +4785,26 @@ struct HomePage {
 
   @Builder
   officialOverviewRow() {
-    Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        if (this.hasOverviewMetric(this.temperatureRangeText)) {
-          this.officialOverviewPill($r('sys.symbol.thermometer'), this.temperatureRangeText)
-        }
-        if (this.hasOverviewMetric(this.humidityRangeText)) {
-          this.officialOverviewPill($r('sys.symbol.drop_fill'), this.humidityRangeText)
-        }
-        if (this.hasOverviewMetric(this.pm25RangeText)) {
-          this.officialOverviewPill($r('sys.symbol.archivebox'),
-            this.officialAirQualityLabel().length > 0 ? '空气质量 ' + this.officialAirQualityLabel() : this.pm25RangeText)
-        }
-        if (this.officialLightPillText().length > 0) {
-          this.officialOverviewPill($r('sys.symbol.lightbulb_fill'), this.officialLightPillText())
-        }
+    // 官方首页概览行：温度范围 / 湿度范围 / 灯光状态 / 净化中（无净化时依次回退空气质量、耗材不足、吹风中）
+    Row({ space: 8 }) {
+      if (this.hasOverviewMetric(this.temperatureRangeText)) {
+        this.officialOverviewPill($r('sys.symbol.thermometer'), this.temperatureRangeText)
       }
-      .width('100%')
-
-      if (this.officialConsumableCount() > 0 || this.officialRunningCount('purifier') > 0 ||
-        this.officialRunningCount('fan') > 0) {
-        Row({ space: 8 }) {
-          if (this.officialConsumableCount() > 0) {
-            this.officialOverviewPill($r('sys.symbol.archivebox'), `耗材不足 ${this.officialConsumableCount()}`)
-          }
-          if (this.officialRunningCount('purifier') > 0) {
-            this.officialOverviewPill($r('sys.symbol.air'), `净化中 ${this.officialRunningCount('purifier')}`)
-          }
-          if (this.officialRunningCount('fan') > 0) {
-            this.officialOverviewPill($r('sys.symbol.wind'), `吹风中 ${this.officialRunningCount('fan')}`)
-          }
-        }
-        .width('100%')
+      if (this.hasOverviewMetric(this.humidityRangeText)) {
+        this.officialOverviewPill($r('sys.symbol.drop_fill'), this.humidityRangeText)
+      }
+      if (this.officialLightPillText().length > 0) {
+        this.officialOverviewPill($r('sys.symbol.lightbulb_fill'), this.officialLightPillText())
+      }
+      if (this.officialRunningCount('purifier') > 0) {
+        this.officialOverviewPill($r('sys.symbol.air'), '净化中')
+      } else if (this.hasOverviewMetric(this.pm25RangeText)) {
+        this.officialOverviewPill($r('sys.symbol.archivebox'),
+          this.officialAirQualityLabel().length > 0 ? '空气' + this.officialAirQualityLabel() : this.pm25RangeText)
+      } else if (this.officialConsumableCount() > 0) {
+        this.officialOverviewPill($r('sys.symbol.archivebox'), '耗材不足')
+      } else if (this.officialRunningCount('fan') > 0) {
+        this.officialOverviewPill($r('sys.symbol.wind'), '吹风中')
       }
     }
     .width('100%')
@@ -4796,7 +4816,7 @@ struct HomePage {
     Column({ space: this.homeLayout === 'classic' ? 12 : 10 }) {
       Blank().height(this.isWideScreen ? 12 : (this.isWearable ? this.topOffset() : 4))
 
-      if (!this.isWearable && this.roomChips.length > 1) {
+      if (!this.isWearable && this.roomChips.length > 1 && (this.isWideScreen || this.homeLayout === 'scenes')) {
         this.roomChipBar()
       }
 
@@ -6544,7 +6564,7 @@ struct HomePage {
           Scroll(this.homeScroller) {
             Column() {
               if (!this.isWearable && !this.isWideScreen) {
-                Blank().height(this.tabHeaderHeight())
+                Blank().height(this.homeHeaderHeight())
               }
               this.homeTabContent()
             }
@@ -6568,6 +6588,9 @@ struct HomePage {
       }
       .width('100%')
       .height('100%')
+      if (!this.isWideScreen && !this.isWearable) {
+        this.homeHeader()
+      }
     }
     .width('100%')
     .height('100%')
@@ -6974,6 +6997,38 @@ struct HomePage {
                   this.homeSheetKind = 'sort'; this.showHomeSheet = true;
                 }
               }
+            },
+            {
+              content: {
+                label: '房间与设备管理',
+                icon: $r('sys.symbol.square_grid_2x2'),
+                isEnabled: true,
+                action: () => {
+                  FeedbackLogService.recordOperation('UI', '顶部进入房间管理');
+                  this.getUIContext().getRouter().pushUrl({ url: 'pages/RoomsPage' });
+                }
+              }
+            },
+            {
+              content: {
+                label: '消息',
+                icon: $r('sys.symbol.bell'),
+                isEnabled: true,
+                action: () => {
+                  this.onTabSelected(2);
+                }
+              }
+            },
+            {
+              content: {
+                label: '更多',
+                icon: $r('sys.symbol.plus'),
+                isEnabled: true,
+                action: () => {
+                  FeedbackLogService.recordOperation('UI', '首页顶部更多');
+                  this.homeSheetKind = 'sort'; this.showHomeSheet = true;
+                }
+              }
             }
           ]
         } : (this.activeTab === 1 ? {
@@ -6994,7 +7049,7 @@ struct HomePage {
       }
     })
     .titleMode(HdsNavigationTitleMode.MINI)
-    .hideTitleBar(this.isWearable)
+    .hideTitleBar(this.isWearable || (this.activeTab === 0 && !this.isWideScreen))
     .hideBackButton(true)
     .hideToolBar(true, true)
     .bindToScrollable([this.homeScroller, this.smartScroller, this.alertScroller, this.mineScroller])
