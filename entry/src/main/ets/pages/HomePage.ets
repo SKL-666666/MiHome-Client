@@ -357,6 +357,8 @@ struct HomePage {
   @State cloudMessageLoading: boolean = false;
   @State cloudMessageError: string = '';
   @State unreadMessageIds: string[] = [];
+  /** 消息中心筛选：all=全部，device=设备消息，system=系统消息，unread=未读 */
+  @State messageFilter: string = 'all';
   @State skeletonPlaceholders: number[] = [0, 1, 2, 3, 4, 5];
   @State overviewSkeletonPlaceholders: number[] = [0, 1, 2, 3];
   // 通知点击直达：EntryAbility 解析 want 后写入，首页消费后清空
@@ -2125,6 +2127,45 @@ struct HomePage {
 
   private isMessageUnread(messageId: string): boolean {
     return this.unreadMessageIds.indexOf(messageId) >= 0;
+  }
+
+  private deviceMessageCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.cloudMessages.length; i++) {
+      if (this.cloudMessages[i].did.length > 0) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private systemMessageCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.cloudMessages.length; i++) {
+      if (this.cloudMessages[i].did.length === 0) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** 按筛选条件过滤云端消息：全部 / 设备消息（带 did）/ 系统消息（无 did）/ 未读 */
+  private filteredCloudMessages(): MijiaMessageItem[] {
+    const result: MijiaMessageItem[] = [];
+    for (let i = 0; i < this.cloudMessages.length; i++) {
+      const msg = this.cloudMessages[i];
+      if (this.messageFilter === 'device' && msg.did.length === 0) {
+        continue;
+      }
+      if (this.messageFilter === 'system' && msg.did.length > 0) {
+        continue;
+      }
+      if (this.messageFilter === 'unread' && !this.isMessageUnread(msg.messageId)) {
+        continue;
+      }
+      result.push(msg);
+    }
+    return result;
   }
 
   /** 点击消息：标记已读，若消息关联设备则直达详情 */
@@ -6226,6 +6267,23 @@ struct HomePage {
   }
 
   @Builder
+  messageFilterChip(key: string, label: string) {
+    Text(label)
+      .fontFamily(this.appFontFamily(label))
+      .fontWeight(this.messageFilter === key ? FontWeight.Medium : this.appFontWeight())
+      .fontSize(12)
+      .fontColor(this.messageFilter === key ? HwColor.accentText : this.textSecondaryColor())
+      .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+      .borderRadius(14)
+      .backgroundColor(this.messageFilter === key
+        ? HwColor.accentFill
+        : (this.isDarkMode ? '#1FFFFFFF' : '#E6EEF7'))
+      .onClick(() => {
+        this.messageFilter = key;
+      })
+  }
+
+  @Builder
   cloudMessageCard(msg: MijiaMessageItem) {
     HomeCloudMessageCard({
       title: msg.title,
@@ -6771,7 +6829,27 @@ struct HomePage {
         .alignItems(VerticalAlign.Center)
         .padding({ top: 4 })
 
-        ForEach(this.cloudMessages, (msg: MijiaMessageItem) => {
+        Row({ space: 8 }) {
+          this.messageFilterChip('all', `全部 ${this.cloudMessages.length}`)
+          this.messageFilterChip('device', `设备 ${this.deviceMessageCount()}`)
+          this.messageFilterChip('system', `系统 ${this.systemMessageCount()}`)
+          this.messageFilterChip('unread', `未读 ${this.unreadMessageIds.length}`)
+        }
+        .width('100%')
+        .padding({ top: 2 })
+
+        if (this.filteredCloudMessages().length === 0) {
+          Text('当前筛选下没有消息')
+            .fontFamily(this.appFontFamily('当前筛选下没有消息'))
+            .fontWeight(this.appFontWeight())
+            .fontSize(13)
+            .fontColor(this.textSecondaryColor())
+            .width('100%')
+            .textAlign(TextAlign.Center)
+            .padding({ top: 18, bottom: 18 })
+        }
+
+        ForEach(this.filteredCloudMessages(), (msg: MijiaMessageItem) => {
           this.cloudMessageCard(msg)
         }, (msg: MijiaMessageItem) => `${msg.messageId}_${msg.time}`)
       }
