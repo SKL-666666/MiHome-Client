@@ -16,10 +16,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { router } from '@kit.ArkUI';
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
+import { translateMiotText } from '../components/CapabilityRenderer';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText, MijiaOverviewCardValue } from '../utils/DesignTokens';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { AppBackground } from '../components/AppBackground';
@@ -28,32 +33,27 @@ import { FeedbackLogService } from '../services/FeedbackLogService';
 import { AppSettingsStore } from '../storage/AppSettingsStore';
 import { MijiaConsumableItem, MijiaConsumableDetail } from '../cloud/MijiaApiClient';
 import { Logger } from '../utils/Logger';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 
 @Entry
 @Component
 struct ConsumablesPage {
+  private scroller: Scroller = new Scroller();
   @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
   @StorageLink('cardsFromTop') cardsFromTop: boolean = true;
   @StorageLink('fontMode') fontMode: string = 'system';
   @StorageLink('fontFamilyEn') fontFamilyEn: string = 'system';
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
   @StorageLink('fontWeightMode') fontWeightMode: string = 'system';
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
@@ -110,6 +110,9 @@ struct ConsumablesPage {
       const usable: MijiaConsumableItem[] = [];
       for (let i = 0; i < result.length; i++) {
         if (result[i].details.length > 0) {
+          for (const detail of result[i].details) {
+            detail.name = translateMiotText(detail.name);
+          }
           usable.push(result[i]);
         }
       }
@@ -132,13 +135,13 @@ struct ConsumablesPage {
   }
 
   private detailColor(percent: number): ResourceColor {
-    if (percent >= 0 && percent < 20) {
-      return HwColor.danger;
+    if (percent >= 0 && percent < 15) {
+      return '#EF4444';
     }
-    if (percent >= 0 && percent < 50) {
-      return '#FFB340';
+    if (percent >= 0 && percent < 30) {
+      return '#F59E0B';
     }
-    return HwColor.primary;
+    return '#10B981';
   }
 
   @Builder
@@ -149,7 +152,7 @@ struct ConsumablesPage {
           .fontFamily(this.appFontFamily(detail.name))
           .fontWeight(this.appFontWeight())
           .fontSize(14)
-          .fontColor(Color.White)
+          .fontColor(HwColor.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
@@ -165,9 +168,16 @@ struct ConsumablesPage {
           Text(`${Math.round(detail.percent)}%`)
             .fontFamily(this.appFontFamily(`${Math.round(detail.percent)}%`))
             .fontWeight(this.appFontWeight())
-            .fontSize(13)
+            .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.detailColor(detail.percent))
+            .maxLines(1)
+        } else if (detail.state >= 2) {
+          Text(detail.state >= 3 ? '已耗尽' : '不足')
+            .fontFamily(this.appFontFamily(detail.state >= 3 ? '已耗尽' : '不足'))
+            .fontWeight(FontWeight.Medium)
+            .fontSize(13)
+            .fontColor(detail.state >= 3 ? '#EF4444' : '#F59E0B')
             .maxLines(1)
         }
       }
@@ -177,10 +187,10 @@ struct ConsumablesPage {
       if (detail.percent >= 0) {
         Progress({ value: Math.max(0, Math.min(100, detail.percent)), total: 100, type: ProgressType.Linear })
           .width('100%')
-          .height(8)
+          .height(6)
           .color(this.detailColor(detail.percent))
-          .backgroundColor('#24FFFFFF')
-          .borderRadius(4)
+          .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+          .style({ strokeWidth: 6 })
       }
     }
     .width('100%')
@@ -191,15 +201,13 @@ struct ConsumablesPage {
   consumableCard(item: MijiaConsumableItem) {
     Column({ space: 12 }) {
       Row({ space: 10 }) {
-        SymbolGlyph($r('sys.symbol.leaf'))
-          .fontSize(18)
-          .fontColor([Color.White])
+        SymbolGlyph($r('sys.symbol.archivebox')).fontSize(20).fontColor([HwColor.primary])
         Text(item.name.length > 0 ? item.name : item.model)
           .fontFamily(this.appFontFamily(item.name.length > 0 ? item.name : item.model))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor(Color.White)
+          .fontColor(HwColor.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
@@ -213,7 +221,7 @@ struct ConsumablesPage {
       .alignItems(VerticalAlign.Center)
 
       Divider()
-        .color('#24FFFFFF')
+        .color('#1A8090A0')
 
       ForEach(item.details, (detail: MijiaConsumableDetail) => {
         this.consumableDetailRow(detail)
@@ -223,17 +231,23 @@ struct ConsumablesPage {
     .alignItems(HorizontalAlign.Start)
     .padding(HwSpace.lg)
     .borderRadius(HwRadius.card)
-    .backgroundColor(MijiaOverviewCard)
-    .border({ width: 1, color: '#24FFFFFF' })
+    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
     .clip(true)
   }
 
   build() {
+    HdsNavigation() {
     Stack({ alignContent: Alignment.TopStart }) {
       AppBackground()
       Column() {
         Refresh({ refreshing: $$this.refreshing }) {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 0 }) {
             Blank().height(this.topOffset())
             Column({ space: 12 }) {
@@ -259,13 +273,11 @@ struct ConsumablesPage {
               }
               if (!this.loading && this.errorMessage.length === 0 && this.items.length === 0) {
                 Column({ space: 8 }) {
-                  SymbolGlyph($r('sys.symbol.leaf'))
-                    .fontSize(30)
-                    .fontColor([HwColor.textSecondary])
+                  SymbolGlyph($r('sys.symbol.archivebox')).fontSize(34).opacity(0.85).fontColor([HwColor.primary])
                   Text('暂无耗材信息')
                     .fontFamily(this.appFontFamily('暂无耗材信息'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
+                    .fontSize(16)
                     .fontColor(HwColor.textPrimary)
                   Text('支持耗材上报的设备会显示在这里')
                     .fontFamily(this.appFontFamily('支持耗材上报的设备会显示在这里'))
@@ -304,51 +316,46 @@ struct ConsumablesPage {
       .height('100%')
       .backgroundColor(Color.Transparent)
 
-      Row() {
-        IconCircleButton({
-          symbol: $r('sys.symbol.chevron_left'),
-          tint: '#FFFFFF',
-          buttonSize: 40,
-          iconSize: 20,
-          onAction: (): void => {
-            router.back();
-          }
-        })
-        Text('耗材中心')
-          .fontFamily(this.appFontFamily('耗材中心'))
-          .fontWeight(this.appFontWeight())
-          .margin({ left: HwSpace.md })
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Blank()
-        IconCircleButton({
-          symbol: $r('sys.symbol.arrow_counterclockwise'),
-          tint: '#FFFFFF',
-          buttonSize: 40,
-          iconSize: 20,
-          buttonEnabled: !this.refreshing,
-          spinning: this.refreshing,
-          onAction: (): void => {
-            this.handleRefresh();
-          }
-        })
-      }
-      .width('100%')
-      .height(56 + this.statusBarHeight)
-      .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .keyboardShortcut(FunctionKey.ESC, [], () => {
-      router.back();
+      this.getUIContext().getRouter().back();
     })
+    }
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '耗材中心' },
+        menu: {
+          value: [{
+            content: {
+              label: '刷新',
+              icon: $r('sys.symbol.arrow_counterclockwise'),
+              isEnabled: true,
+              action: () => {
+                this.handleRefresh();
+              }
+            }
+          }]
+        },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
+      }
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
   }
 }

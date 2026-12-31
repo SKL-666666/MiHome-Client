@@ -16,12 +16,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { HdsNavDestination } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
+import { HdsNavDestination, IconStyleMode } from '@kit.UIDesignKit';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText } from '../utils/DesignTokens';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 import { AppBackground } from '../components/AppBackground';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { AboutDeviceRouteParam } from '../models/NavRouteParams';
@@ -41,27 +52,14 @@ export function AboutDeviceBuilder(name: string, param: Object) {
 @Component
 export struct AboutDevicePage {
   @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
   @StorageLink('cardsFromTop') cardsFromTop: boolean = true;
   @StorageLink('fontMode') fontMode: string = 'system';
   @StorageLink('fontFamilyEn') fontFamilyEn: string = 'system';
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
   @StorageLink('fontWeightMode') fontWeightMode: string = 'system';
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
@@ -91,18 +89,18 @@ export struct AboutDevicePage {
       Text(label)
         .fontFamily(this.appFontFamily(label))
         .fontWeight(this.appFontWeight())
-        .fontSize(15)
-        .fontColor(Color.White)
+        .fontSize(16)
+        .fontColor(HwColor.textPrimary)
         .layoutWeight(1)
       Text(value.length > 0 ? value : '--')
         .fontFamily(this.appFontFamily(value.length > 0 ? value : '--'))
         .fontWeight(this.appFontWeight())
-        .fontSize(15)
+        .fontSize(16)
         .fontColor(MijiaOverviewCardText)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
       SymbolGlyph($r('sys.symbol.square_on_square_fill'))
-        .fontSize(15)
+        .fontSize(16)
         .fontColor([MijiaOverviewCardText])
     }
     .width('100%')
@@ -155,14 +153,19 @@ export struct AboutDevicePage {
             }
             .width('100%')
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+            .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+            .border({
+              width: cardGlassBorderWidth(this.glassCardEnabled),
+              color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+            })
+            .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
-            .margin({ left: HwSpace.lg, right: HwSpace.lg })
 
             Blank().height(40)
           }
           .width('100%')
+          .padding({ left: HwSpace.lg, right: HwSpace.lg })
         }
         .width('100%')
         .height('100%')
@@ -170,31 +173,6 @@ export struct AboutDevicePage {
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
 
-        Row() {
-          IconCircleButton({
-            symbol: $r('sys.symbol.chevron_left'),
-            tint: '#FFFFFF',
-            onAction: () => {
-              this.pageInfos.pop();
-            }
-          })
-          Text('关于本设备')
-            .fontFamily(this.appFontFamily('关于本设备'))
-            .fontWeight(this.appFontWeight())
-            .margin({ left: HwSpace.md })
-            .fontSize(20)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Color.White)
-          Blank()
-        }
-        .width('100%')
-        .height(56 + this.statusBarHeight)
-        .padding({ left: 16, right: 16, top: this.statusBarHeight })
-        .linearGradient({
-          angle: 90,
-          colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-        })
-        .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
       }
       .width('100%')
       .height('100%')
@@ -203,9 +181,26 @@ export struct AboutDevicePage {
     .width('100%')
     .height('100%')
     .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
-    .hideTitleBar(true)
-    .hideBackButton(true)
+    .hideTitleBar(false)
+    .hideBackButton(false)
     .hideToolBar(true, true)
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '关于本设备' },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.pageInfos.pop();
+          }
+        }
+      }
+    })
+    .bindToScrollable([this.scroller])
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .keyboardShortcut(FunctionKey.ESC, [], () => {
       this.pageInfos.pop();

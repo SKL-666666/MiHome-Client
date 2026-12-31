@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -24,7 +26,7 @@ import { MIoTSpecParser } from '../miot/MIoTSpecParser';
 import { JsonCache } from '../storage/JsonCache';
 import { Logger } from '../utils/Logger';
 
-const PREFIX = 'miot_spec_v1_';
+const PREFIX = 'miot_spec_v2_';
 
 export class XiaomiSpecRepository {
   private readonly parser: MIoTSpecParser;
@@ -43,17 +45,26 @@ export class XiaomiSpecRepository {
       }
     }
     const spec = await this.parser.parse(urn, true);
-    this.cache.set(`${PREFIX}${urn}`, JSON.stringify(spec));
+    this.save(urn, spec);
     return spec;
   }
 
-  readCache(urn: string): MIoTSpecInstance | null {
-    const raw = this.cache.get(`${PREFIX}${urn}`);
-    if (raw.length === 0) {
-      return null;
-    }
+  save(key: string, spec: MIoTSpecInstance): void {
     try {
-      return parseMIoTSpecInstance(JSON.parse(raw) as Record<string, Object>);
+      this.cache.set(PREFIX + key, JSON.stringify(spec));
+    } catch (err) {
+      Logger.warn('设备规格缓存写入失败，%{public}s', key);
+    }
+  }
+
+  readCache(urn: string, legacy: boolean = false): MIoTSpecInstance | null {
+    try {
+      const raw = this.cache.get((legacy ? 'miot_spec_v1_' : PREFIX) + urn);
+      if (!raw) {
+        return null;
+      }
+      const spec = parseMIoTSpecInstance(JSON.parse(raw) as Record<string, Object>);
+      return spec.services.length > 0 && (urn.startsWith('model:') || urn === spec.urn) ? spec : null;
     } catch (err) {
       Logger.warn('invalid cached spec, %{public}s', urn);
       return null;

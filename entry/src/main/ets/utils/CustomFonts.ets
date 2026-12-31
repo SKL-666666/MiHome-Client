@@ -16,11 +16,36 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { text } from '@kit.ArkGraphics2D';
+
+export function hasCjkText(content: string): boolean {
+  for (let i = 0; i < content.length; i++) {
+    const code = content.charCodeAt(i);
+    if (code >= 0x4E00 && code <= 0x9FFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveAppFontFamily(
+  content: string,
+  fontMode: string,
+  fontFamilyZh: string,
+  fontFamilyEn: string
+): string {
+  if (fontMode !== 'custom') {
+    return '';
+  }
+  const family = hasCjkText(content) ? fontFamilyZh : fontFamilyEn;
+  return family === 'system' || family.length === 0 ? '' : family;
+}
 
 export function loadCustomFonts(filesDir: string, customFonts: string[]): void {
   try {

@@ -1,0 +1,19 @@
+HomoHome
+========
+
+HomoHome 的代码上游（源代码来源）是：
+
+    https://github.com/VitoCoooper/Zhiju-Harmony
+
+HomoHome is a modified fork of Zhiju-Harmony (智居 / MiHome Harmony).
+The original copyright and license notices are retained in the source files and LICENSE.
+
+Zhiju-Harmony itself is based on:
+    https://github.com/SKL-666666/MiHome-Client
+    https://github.com/MrCashmere/miha_hm
+
+This project is distributed under the GNU General Public License v3.0 or later
+(GPL-3.0-or-later). See the LICENSE file for the full license text.
+
+HomoHome is an independent open-source client and is not affiliated with Xiaomi Inc.
+“米家” / “Mi Home” and related marks are trademarks of their respective owners.

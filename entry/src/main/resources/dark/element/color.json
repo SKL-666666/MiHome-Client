@@ -2,7 +2,17 @@
   "color": [
     {
       "name": "start_window_background",
-      "value": "#000000"
-    }
+      "value": "#11161C"
+    },
+    { "name": "zhiju_primary", "value": "#34B6F2" },
+    { "name": "zhiju_accent_text", "value": "#8CDAFF" },
+    { "name": "zhiju_accent_fill", "value": "#1A3B4F" },
+    { "name": "zhiju_background", "value": "#11161C" },
+    { "name": "zhiju_surface", "value": "#1C232B" },
+    { "name": "zhiju_text_primary", "value": "#EEF3F8" },
+    { "name": "zhiju_text_secondary", "value": "#A5B1C1" },
+    { "name": "zhiju_pressed", "value": "#252E38" },
+    { "name": "zhiju_sheet", "value": "#1A222B" },
+    { "name": "zhiju_glass", "value": "#212B36" }
   ]
 }

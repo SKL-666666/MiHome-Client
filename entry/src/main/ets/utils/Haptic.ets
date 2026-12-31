@@ -6,6 +6,8 @@
  *
  * Copyright (C) 2026 鸿米家（miha）项目开发者
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 

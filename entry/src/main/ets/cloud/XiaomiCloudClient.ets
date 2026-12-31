@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -58,6 +60,7 @@ export interface XiaomiPropertySetParam {
 }
 
 export interface XiaomiPropertyResult {
+  code: Object | undefined;
   did: string;
   siid: number;
   piid: number;
@@ -419,6 +422,7 @@ export class XiaomiCloudClient {
         did: asString(raw['did']),
         siid: asNumber(raw['siid']),
         piid: asNumber(raw['piid']),
+        code: raw['code'],
         value: raw['value']
       });
     }

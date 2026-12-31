@@ -16,17 +16,33 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText, MijiaOverviewCardValue, MijiaSheetBackground } from '../utils/DesignTokens';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  sheetBlurStyle,
+  sheetSurfaceGradient,
+  sheetSystemMaterial,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 import { IconCircleButton } from '../components/IconCircleButton';
+import { SheetTitleBar } from '../components/SheetTitleBar';
 import { AppBackground } from '../components/AppBackground';
 import { FeedbackLogService } from '../services/FeedbackLogService';
 
 @Entry
 @Component
 struct FeedbackPage {
+  private scroller: Scroller = new Scroller();
   @StorageLink('fontMode') fontMode: string = 'system';
   @StorageLink('fontFamilyEn') fontFamilyEn: string = 'system';
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
@@ -34,6 +50,8 @@ struct FeedbackPage {
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
   @StorageProp('statusBarHeight') statusBarHeight: number = 0;
   @StorageProp('isDarkMode') isDarkMode: boolean = false;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
+  @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
   @StorageProp('navigationBarHeight') navigationBarHeight: number = 0;
 
   @State logEnabled: boolean = false;
@@ -126,19 +144,17 @@ struct FeedbackPage {
   modeStatusCard() {
     Column({ space: 12 }) {
       Row({ space: 10 }) {
-        SymbolGlyph($r('sys.symbol.record_circle'))
-          .fontSize(20)
-          .fontColor([MijiaOverviewCardValue])
+        SymbolGlyph($r('sys.symbol.mic')).fontSize(22).fontColor([HwColor.primary])
         Text('完整日志模式已开启')
           .fontFamily(this.appFontFamily('完整日志模式已开启'))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
-          .fontColor(Color.White)
+          .fontSize(16)
+          .fontColor(HwColor.textPrimary)
           .layoutWeight(1)
         Text(`${this.recordCount} 条`)
           .fontFamily(this.appFontFamily(`${this.recordCount} 条`))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(MijiaOverviewCardText)
       }
       .width('100%')
@@ -146,7 +162,7 @@ struct FeedbackPage {
       Text('正在为所有操作收集完整日志，回到本页点击“生成日志文件”即可结束收集并导出。')
         .fontFamily(this.appFontFamily('正在为所有操作收集完整日志，回到本页点击“生成日志文件”即可结束收集并导出。'))
         .fontWeight(this.appFontWeight())
-        .fontSize(13)
+        .fontSize(14)
         .fontColor(MijiaOverviewCardText)
         .lineHeight(20)
         .width('100%')
@@ -156,7 +172,7 @@ struct FeedbackPage {
         .height(44)
         .fontFamily(this.appFontFamily('关闭完整日志模式'))
         .fontWeight(this.appFontWeight())
-        .fontSize(15)
+        .fontSize(16)
         .fontColor(HwColor.textPrimary)
         .backgroundColor('#14000000')
         .borderRadius(HwRadius.control)
@@ -170,13 +186,14 @@ struct FeedbackPage {
 
   @Builder
   tutorialSheet() {
-    Column({ space: 18 }) {
-      Text('反馈教程')
-        .fontFamily(this.appFontFamily('反馈教程'))
-        .fontWeight(this.appFontWeight())
-        .fontSize(18)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(HwColor.textPrimary)
+    Column({ space: 0 }) {
+      SheetTitleBar({
+        title: '反馈教程',
+        onClose: () => {
+          this.showTutorialSheet = false;
+        }
+      })
+      Column({ space: 18 }) {
 
       Divider()
         .color('#14000000')
@@ -185,7 +202,7 @@ struct FeedbackPage {
         Text('第一步')
           .fontFamily(this.appFontFamily('第一步'))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(Color.White)
           .backgroundColor(HwColor.primary)
           .borderRadius(8)
@@ -193,7 +210,7 @@ struct FeedbackPage {
         Text('打开完整日志模式')
           .fontFamily(this.appFontFamily('打开完整日志模式'))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
+          .fontSize(16)
           .fontColor(HwColor.textPrimary)
           .layoutWeight(1)
           .wordBreak(WordBreak.BREAK_WORD)
@@ -205,7 +222,7 @@ struct FeedbackPage {
         Text('第二步')
           .fontFamily(this.appFontFamily('第二步'))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(Color.White)
           .backgroundColor(HwColor.primary)
           .borderRadius(8)
@@ -213,7 +230,7 @@ struct FeedbackPage {
         Text('重新打开出现问题的地方')
           .fontFamily(this.appFontFamily('重新打开出现问题的地方'))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
+          .fontSize(16)
           .fontColor(HwColor.textPrimary)
           .layoutWeight(1)
           .wordBreak(WordBreak.BREAK_WORD)
@@ -225,7 +242,7 @@ struct FeedbackPage {
         Text('第三步')
           .fontFamily(this.appFontFamily('第三步'))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(Color.White)
           .backgroundColor(HwColor.primary)
           .borderRadius(8)
@@ -233,7 +250,7 @@ struct FeedbackPage {
         Text('将生成的日志文件和出问题的截图发给作者')
           .fontFamily(this.appFontFamily('将生成的日志文件和出问题的截图发给作者'))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
+          .fontSize(16)
           .fontColor(HwColor.textPrimary)
           .lineHeight(22)
           .layoutWeight(1)
@@ -241,20 +258,23 @@ struct FeedbackPage {
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .padding({ left: HwSpace.xl, right: HwSpace.xl, top: 4, bottom: 28 })
     }
-    .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .padding({ left: HwSpace.xl, right: HwSpace.xl, top: 20, bottom: 28 })
+    .linearGradient(sheetSurfaceGradient(this.isDarkMode))
   }
 
   build() {
+    HdsNavigation() {
     Stack({ alignContent: Alignment.TopStart }) {
       AppBackground()
       Column() {
 
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 16 }) {
-            Blank().height(40 + this.statusBarHeight)
+            Blank().height(56 + this.statusBarHeight)
             Column({ space: 12 }) {
               if (this.logEnabled) {
                 this.modeStatusCard()
@@ -263,13 +283,13 @@ struct FeedbackPage {
                   Text('完整日志模式')
                     .fontFamily(this.appFontFamily('完整日志模式'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
-                    .fontColor(Color.White)
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
                     .width('100%')
-                  Text('开启后，应用将为所有操作收集完整日志；回到本页点击“生成日志文件”即可结束收集并导出。')
-                    .fontFamily(this.appFontFamily('开启后，应用将为所有操作收集完整日志；回到本页点击“生成日志文件”即可结束收集并导出。'))
+                  Text('导出时会隐藏常见账号和设备标识。发送前请检查日志和截图，确认没有私人信息。')
+                    .fontFamily(this.appFontFamily('导出时会隐藏常见账号和设备标识。发送前请检查日志和截图，确认没有私人信息。'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(13)
+                    .fontSize(14)
                     .fontColor(MijiaOverviewCardText)
                     .lineHeight(20)
                     .width('100%')
@@ -278,7 +298,7 @@ struct FeedbackPage {
                     .height(44)
                     .fontFamily(this.appFontFamily('开启完整日志模式'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
+                    .fontSize(16)
                     .fontColor(Color.White)
                     .backgroundColor(HwColor.primary)
                     .borderRadius(HwRadius.control)
@@ -293,20 +313,23 @@ struct FeedbackPage {
             .width('100%')
             .padding(HwSpace.lg)
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+            .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+            .border({
+              width: cardGlassBorderWidth(this.glassCardEnabled),
+              color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+            })
+            .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
 
             Column({ space: 12 }) {
               Row({ space: 10 }) {
-                SymbolGlyph($r('sys.symbol.doc_text'))
-                  .fontSize(20)
-                  .fontColor([Color.White])
+                SymbolGlyph($r('sys.symbol.doc_text')).fontSize(22).fontColor([HwColor.primary])
                 Text('生成日志文件')
                   .fontFamily(this.appFontFamily('生成日志文件'))
                   .fontWeight(this.appFontWeight())
-                  .fontSize(15)
-                  .fontColor(Color.White)
+                  .fontSize(16)
+                  .fontColor(HwColor.textPrimary)
                   .layoutWeight(1)
               }
               .width('100%')
@@ -314,7 +337,7 @@ struct FeedbackPage {
               Text(this.logEnabled ? '点击后弹出系统保存窗口，选择保存位置生成日志文件，并关闭完整日志模式。' : '请先开启完整日志模式，收集操作日志后再生成日志文件。')
                 .fontFamily(this.appFontFamily(this.logEnabled ? '点击后弹出系统保存窗口，选择保存位置生成日志文件，并关闭完整日志模式。' : '请先开启完整日志模式，收集操作日志后再生成日志文件。'))
                 .fontWeight(this.appFontWeight())
-                .fontSize(13)
+                .fontSize(14)
                 .fontColor(MijiaOverviewCardText)
                 .lineHeight(20)
                 .width('100%')
@@ -324,7 +347,7 @@ struct FeedbackPage {
                 .height(44)
                 .fontFamily(this.appFontFamily('生成日志文件'))
                 .fontWeight(this.appFontWeight())
-                .fontSize(15)
+                .fontSize(16)
                 .fontColor(Color.White)
                 .backgroundColor(this.logEnabled && !this.generating ? HwColor.primary : '#C5CBD3')
                 .enabled(this.logEnabled && !this.generating)
@@ -357,19 +380,22 @@ struct FeedbackPage {
             .width('100%')
             .padding(HwSpace.lg)
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+            .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+            .border({
+              width: cardGlassBorderWidth(this.glassCardEnabled),
+              color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+            })
+            .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
 
             Row({ space: 10 }) {
-              SymbolGlyph($r('sys.symbol.book'))
-                .fontSize(20)
-                .fontColor([Color.White])
+              SymbolGlyph($r('sys.symbol.questionmark_circle')).fontSize(22).fontColor([HwColor.primary])
               Text('反馈教程')
                 .fontFamily(this.appFontFamily('反馈教程'))
                 .fontWeight(this.appFontWeight())
-                .fontSize(15)
-                .fontColor(Color.White)
+                .fontSize(16)
+                .fontColor(HwColor.textPrimary)
                 .layoutWeight(1)
               SymbolGlyph($r('sys.symbol.chevron_right'))
                 .fontSize(16)
@@ -378,8 +404,13 @@ struct FeedbackPage {
             .width('100%')
             .padding(HwSpace.lg)
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+            .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+            .border({
+              width: cardGlassBorderWidth(this.glassCardEnabled),
+              color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+            })
+            .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
             .onClick(() => {
               this.showTutorialSheet = true;
@@ -395,47 +426,42 @@ struct FeedbackPage {
       .height('100%')
       .backgroundColor(Color.Transparent)
 
-      Row() {
-        IconCircleButton({
-          symbol: $r('sys.symbol.chevron_left'),
-          buttonSize: 40,
-          iconSize: 20,
-          tint: '#FFFFFF',
-          onAction: () => {
-            this.goBack();
-          }
-        })
-        Text('反馈')
-          .fontFamily(this.appFontFamily('反馈'))
-          .fontWeight(this.appFontWeight())
-          .margin({ left: HwSpace.md })
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Blank()
-      }
-      .width('100%')
-      .height(56 + this.statusBarHeight)
-      .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .bindSheet($$this.showTutorialSheet, this.tutorialSheet(), {
-      height: SheetSize.MEDIUM,
+      height: SheetSize.FIT_CONTENT,
       dragBar: true,
-            backgroundColor: MijiaSheetBackground,
-      showClose: true,
-      
+      backgroundColor: Color.Transparent,
+      showClose: false,
+      blurStyle: sheetBlurStyle(),
+      systemMaterial: sheetSystemMaterial()
     })
     .keyboardShortcut(FunctionKey.ESC, [], () => {
       this.getUIContext().getRouter().back();
     })
+    }
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '反馈' },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
+      }
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
   }
 }

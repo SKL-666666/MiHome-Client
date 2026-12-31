@@ -11,6 +11,30 @@
     {
       "name": "EntryAbility_label",
       "value": "米居"
+    },
+    {
+      "name": "widget_display_name",
+      "value": "米居 家庭概览"
+    },
+    {
+      "name": "widget_desc",
+      "value": "在桌面快速查看家庭在线设备并一键开关控制"
+    },
+    {
+      "name": "scene_widget_display_name",
+      "value": "米居 快捷场景"
+    },
+    {
+      "name": "scene_widget_desc",
+      "value": "在桌面一键执行常用手动场景"
+    },
+    {
+      "name": "shortcut_lights_off_label",
+      "value": "一键关灯"
+    },
+    {
+      "name": "shortcut_smart_label",
+      "value": "智能场景"
     }
   ]
 }

@@ -7,6 +7,8 @@
 # ---- IDE ----
 .idea/
 **/.idea/
+.appanalyzer/
+**/.appanalyzer/
 
 # ---- Upstream reference source (already its own Git repository) ----
 .source/
@@ -26,3 +28,10 @@ entry/.test/
 
 # ---- Logs ----
 *.log
+
+# ---- Local machine config and signing materials ----
+local.properties
+.sign/
+*.p12
+*.cer
+*.p7b

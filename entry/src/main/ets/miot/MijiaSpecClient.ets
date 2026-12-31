@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -31,7 +33,7 @@ const MIJIA_SPEC_BASE_URL = 'https://home.miot-spec.com/spec/';
 export class MijiaSpecClient {
   async getByModel(model: string): Promise<MIoTSpecInstance> {
     const encodedModel = encodeURIComponent(model);
-    const response = await XiaomiHttpClient.get(`${MIJIA_SPEC_BASE_URL}${encodedModel}`);
+    const response = await XiaomiHttpClient.get(MIJIA_SPEC_BASE_URL + encodedModel, { timeoutMs: 8000 });
     if (response.status !== 200) {
       throw new MIoTParseError(`mijia spec status ${response.status}`);
     }

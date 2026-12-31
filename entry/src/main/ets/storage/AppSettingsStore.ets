@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -82,17 +84,20 @@ export class AppSettingsStore {
 
   static setBoolean(key: string, value: boolean): void {
     AppSettingsStore.store().putSync(key, value);
-    AppSettingsStore.store().flushSync();
+    AppSettingsStore.store().flush().catch((): void => {
+    });
   }
 
   static setString(key: string, value: string): void {
     AppSettingsStore.store().putSync(key, value);
-    AppSettingsStore.store().flushSync();
+    AppSettingsStore.store().flush().catch((): void => {
+    });
   }
 
   static setNumber(key: string, value: number): void {
     AppSettingsStore.store().putSync(key, value);
-    AppSettingsStore.store().flushSync();
+    AppSettingsStore.store().flush().catch((): void => {
+    });
   }
 
   static setStringArray(key: string, value: string[]): void {
@@ -101,6 +106,7 @@ export class AppSettingsStore {
 
   static delete(key: string): void {
     AppSettingsStore.store().deleteSync(key);
-    AppSettingsStore.store().flushSync();
+    AppSettingsStore.store().flush().catch((): void => {
+    });
   }
 }

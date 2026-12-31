@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -27,7 +29,7 @@ const CACHE_NAME = 'xiaomi_home_cache';
 export class JsonCache {
   private readonly prefs: preferences.Preferences;
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.Context) {
     this.prefs = preferences.getPreferencesSync(context, {
       name: CACHE_NAME
     });
@@ -40,11 +42,13 @@ export class JsonCache {
 
   set(key: string, json: string): void {
     this.prefs.putSync(key, json);
-    this.prefs.flushSync();
+    this.prefs.flush().catch((): void => {
+    });
   }
 
   delete(key: string): void {
     this.prefs.deleteSync(key);
-    this.prefs.flushSync();
+    this.prefs.flush().catch((): void => {
+    });
   }
 }

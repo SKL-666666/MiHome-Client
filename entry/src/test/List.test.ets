@@ -16,11 +16,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import homeLayoutTest from './HomeLayout.test';
+import routerTest from './Router.test';
+import smartControlTest from './SmartControl.test';
 import localUnitTest from './LocalUnit.test';
+import deviceCompatibility from './compat/DeviceCompatibility.test';
+import accountProfileTest from './AccountProfile.test';
 
 export default function testsuite() {
   localUnitTest();
+  routerTest();
+  homeLayoutTest();
+  smartControlTest();
+  deviceCompatibility();
+  accountProfileTest();
 }

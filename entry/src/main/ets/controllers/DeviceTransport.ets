@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -37,9 +39,6 @@ export interface DevicePropertyParam {
   piid: number;
 }
 
-export interface DevicePropertyResult {
-  did: string;
-  siid: number;
-  piid: number;
+export interface DevicePropertyResult extends DevicePropertyParam {
   value: Object | undefined;
 }

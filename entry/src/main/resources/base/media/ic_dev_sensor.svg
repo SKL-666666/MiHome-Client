@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="sn_ring" x1="9" y1="9" x2="39" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <!-- Concentric telemetry rings -->
+  <circle cx="24" cy="24" r="16.5" fill="#10B981" fill-opacity="0.14"/>
+  <circle cx="24" cy="24" r="12" fill="none" stroke="url(#sn_ring)" stroke-opacity="0.5" stroke-width="2.4"/>
+  <circle cx="24" cy="24" r="7.5" fill="none" stroke="url(#sn_ring)" stroke-opacity="0.88" stroke-width="2.4"/>
+  <circle cx="24" cy="24" r="3.8" fill="url(#sn_ring)"/>
+  <!-- Tiny specular highlight -->
+  <circle cx="22.8" cy="22.8" r="1.2" fill="#FFFFFF" fill-opacity="0.8"/>
+</svg>

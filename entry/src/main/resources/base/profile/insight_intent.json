@@ -1,0 +1,43 @@
+{
+  "insightIntents": [
+    {
+      "intentName": "ControlDevice",
+      "domain": "SmartHomeDomain",
+      "intentVersion": "1.0.0",
+      "srcEntry": "./ets/insightintents/MijiaIntentExecutor.ets",
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": [
+          "background",
+          "foreground"
+        ]
+      }
+    },
+    {
+      "intentName": "ExecuteScene",
+      "domain": "SmartHomeDomain",
+      "intentVersion": "1.0.0",
+      "srcEntry": "./ets/insightintents/MijiaIntentExecutor.ets",
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": [
+          "background",
+          "foreground"
+        ]
+      }
+    },
+    {
+      "intentName": "TurnOffAllLights",
+      "domain": "SmartHomeDomain",
+      "intentVersion": "1.0.0",
+      "srcEntry": "./ets/insightintents/MijiaIntentExecutor.ets",
+      "uiAbility": {
+        "ability": "EntryAbility",
+        "executeMode": [
+          "background",
+          "foreground"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="ac_body" x1="6" y1="11" x2="42" y2="27" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="55%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="ac_air" x1="14" y1="29" x2="34" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <!-- Sleek wall-mounted split AC body -->
+  <rect x="5" y="10.5" width="38" height="16" rx="5.5" fill="url(#ac_body)"/>
+  <!-- Top edge sheen -->
+  <path d="M11 12.2H37" stroke="#BFDBFE" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Recessed mini display dot -->
+  <rect x="31" y="15.2" width="5.5" height="2" rx="1" fill="#BAE6FD" fill-opacity="0.95"/>
+  <!-- Lower air louver opening -->
+  <rect x="9.5" y="21.2" width="29" height="2.8" rx="1.4" fill="#FFFFFF" fill-opacity="0.88"/>
+  <!-- Graceful cool airflow ribbons -->
+  <path d="M14 30.2C12.8 33 15.2 35.6 13.8 38.6" stroke="url(#ac_air)" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <path d="M24 30.2C22.8 33.4 25.2 36.2 23.8 39.8" stroke="url(#ac_air)" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <path d="M34 30.2C32.8 33 35.2 35.6 33.8 38.6" stroke="url(#ac_air)" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+</svg>

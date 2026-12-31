@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="gn_body" x1="9" y1="9" x2="39" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#0A59F7"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
+    </linearGradient>
+  </defs>
+  <!-- Sculpted smart hub squircle -->
+  <rect x="9" y="9" width="30" height="30" rx="10.5" fill="url(#gn_body)"/>
+  <!-- Inner frosted ring -->
+  <circle cx="24" cy="24" r="7.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2.4"/>
+  <!-- Core node dot -->
+  <circle cx="24" cy="24" r="3" fill="#E0F2FE"/>
+</svg>

@@ -16,16 +16,31 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 import {
   CapabilityControlType,
+  numericInput,
+  switchState,
   PropertyControlDescriptor
 } from './CapabilityRenderer';
-import { HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardPressed, MijiaOverviewCardText, MijiaOverviewCardValue, MijiaOnButton, MijiaOffButton } from '../utils/DesignTokens';
+import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardPressed, MijiaOverviewCardText, MijiaOverviewCardValue } from '../utils/DesignTokens';
 import { isCelsiusUnit, celsiusToFahrenheit, fahrenheitToCelsius } from '../utils/TemperatureDisplay';
 import { IconCircleButton } from './IconCircleButton';
+import { Haptic } from '../utils/Haptic';
+import { SymbolGlyphModifier } from '@kit.ArkUI';
+import {
+  buildCardSystemMaterial,
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  safeMaterialModifier,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 
 @Component
 export struct PropertyControl {
@@ -60,15 +75,22 @@ export struct PropertyControl {
   @Prop @Watch('onValuePropChanged') value: Object | undefined;
   // 1×1 紧凑卡片模式（设备详情页网格），否则为整行卡片（场景动作选择页）
   @Prop compact: boolean = false;
-  // 整行模式下枚举选项单行等宽摆放（设备详情页模式/挡位卡）
-  @Prop selectSingleRow: boolean = false;
+  @Prop busy: boolean = false;
+  @Prop sceneSelected: boolean | undefined = undefined;
+  onSelectionChanged: (selected: boolean) => void = (): void => {};
+  @Prop nativeSurface: boolean = false;
+  // 设备详情页可显式指定卡片圆角，其他页面保持各自默认值。
+  @Prop cardRadius: number = 0;
+  @StorageProp('isDarkMode') isDarkMode: boolean = false;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
+  @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
   @StorageProp('temperatureFahrenheit') temperatureFahrenheit: boolean = false;
   @StorageProp('temperatureShowUnit') temperatureShowUnit: boolean = false;
   onChanged: (value: Object) => void = (): void => {
   };
   @State private lastValue: Object | undefined = undefined;
   @State private draft: string = '';
-  @State private powerPressed: boolean = false;
+  @State private sliderPreview: number | undefined = undefined;
 
   aboutToAppear(): void {
     this.lastValue = this.value;
@@ -78,10 +100,6 @@ export struct PropertyControl {
   onValuePropChanged(): void {
     this.lastValue = this.value;
     this.draft = this.stringOf(this.value);
-  }
-
-  private boolOf(input: Object | undefined): boolean {
-    return input === true || input === 1 || input === 'true' || input === '1';
   }
 
   private numberOf(input: Object | undefined): number {
@@ -105,17 +123,31 @@ export struct PropertyControl {
       }
     }
     if (this.isTemperatureReadout()) {
+      if (typeof value === 'boolean' || !String(value).trim() || !Number.isFinite(Number(value))) return '--';
       const number = this.numberOf(value);
       return `${this.formatNumber(this.fahrenheitMode() ? celsiusToFahrenheit(number) : number)}${this.valueUnitText()}`;
     }
     if (this.control.format === 'bool') {
-      return this.boolOf(value) ? '开启' : '关闭';
+      const state = switchState(value);
+      return state === undefined ? '--' : (state ? '开启' : '关闭');
     }
-    return String(value);
+    return String(value) + this.control.unit;
   }
 
   private commitText(): void {
-    if (this.draft !== this.stringOf(this.lastValue)) {
+    if (this.draft === this.stringOf(this.lastValue)) {
+      return;
+    }
+    if (this.control.format === 'int' || this.control.format === 'float') {
+      const value = numericInput(this.draft, this.control.format);
+      if (value === undefined) {
+        this.getUIContext().getPromptAction().showToast({
+          message: this.control.format === 'int' ? '请输入整数' : '请输入有效数值'
+        });
+        return;
+      }
+      this.onChanged(value);
+    } else {
       this.onChanged(this.draft);
     }
   }
@@ -125,17 +157,30 @@ export struct PropertyControl {
   }
 
   private steppedText(): string {
-    if (!this.hasValue()) {
-      return '--';
+    if (this.sliderPreview === undefined && !this.hasValue()) {
+      return this.nativeSurface ? '暂未读取' : '--';
     }
-    return `${this.formatNumber(this.displayValue())}${this.valueUnitText()}`;
+    return `${this.formatNumber(this.sliderPreview ?? this.displayValue())}${this.valueUnitText()}`;
   }
 
   private sliderText(): string {
-    if (!this.hasValue()) {
-      return '--';
+    if (this.sliderPreview === undefined && !this.hasValue()) {
+      return this.nativeSurface ? '暂未读取' : '--';
     }
-    return this.formatNumber(this.numberOf(this.value));
+    return `${this.formatNumber(this.sliderPreview ?? this.numberOf(this.value))}${this.control.unit}`;
+  }
+
+  private changeSlider(value: number, mode: SliderChangeMode): void {
+    if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
+      this.sliderPreview = value;
+      return;
+    }
+    this.sliderPreview = undefined;
+    const stepped = this.isSteppedControl();
+    const previous = stepped ? this.lastDisplayValue() : this.numberOf(this.lastValue);
+    if (!this.hasValue() || value !== previous) {
+      this.onChanged(stepped ? this.commitDisplayValue(value) : this.roundStepValue(value));
+    }
   }
 
   private stepSteppedValue(direction: number): void {
@@ -199,7 +244,7 @@ export struct PropertyControl {
   }
 
   private formatNumber(value: number): string {
-    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+    return String(this.roundStepValue(value));
   }
 
   private isTemperatureReadout(): boolean {
@@ -210,6 +255,18 @@ export struct PropertyControl {
   private isSteppedControl(): boolean {
     return this.control.type === CapabilityControlType.TEMPERATURE ||
       this.control.type === CapabilityControlType.VOLUME;
+  }
+
+  private wideTextColor(): ResourceColor {
+    return HwColor.textPrimary;
+  }
+
+  private wideValueColor(): ResourceColor {
+    return HwColor.primary;
+  }
+
+  private cardCornerRadius(fallback: number): number {
+    return this.cardRadius > 0 ? this.cardRadius : fallback;
   }
 
   @Styles
@@ -228,22 +285,32 @@ export struct PropertyControl {
       .constraintSize({ minHeight: 104 })
       .justifyContent(FlexAlign.SpaceBetween)
       .padding(HwSpace.md)
-      .borderRadius(HwRadius.card)
-      .backgroundColor(MijiaOverviewCard)
-      .border({ width: 1, color: '#24FFFFFF' })
+      .borderRadius(this.cardCornerRadius(HwRadius.card))
+      .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
       .clip(true)
+      .enabled(!this.busy)
       .stateStyles({ pressed: this.cardPressedStyle })
     } else {
       Column({ space: 8 }) {
         this.wideContent()
       }
       .width('100%')
-      .padding(HwSpace.md)
-      .borderRadius(HwRadius.control)
-      .backgroundColor(MijiaOverviewCard)
-      .border({ width: 1, color: '#24FFFFFF' })
+      .padding(this.nativeSurface ? { top: 10, bottom: 10 } : HwSpace.lg)
+      .border({ width: this.sceneSelected ? 1.5 : 0, color: HwColor.primary })
+      .borderRadius(this.nativeSurface ? 0 : this.cardCornerRadius(HwRadius.control))
+      .backgroundColor(this.nativeSurface ? Color.Transparent : surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(this.nativeSurface ? BlurStyle.NONE : cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .attributeModifier(safeMaterialModifier(this.nativeSurface
+        ? undefined
+        : buildCardSystemMaterial(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false)))
       .clip(true)
-      .stateStyles({ pressed: this.cardPressedStyle })
+      .enabled(!this.busy)
     }
   }
 
@@ -256,12 +323,12 @@ export struct PropertyControl {
       .fontSize(14)
       .fontWeight(FontWeight.Medium)
       .fontColor(MijiaOverviewCardText)
-      .maxLines(1)
+      .maxLines(2)
       .textOverflow({ overflow: TextOverflow.Ellipsis })
       .width('100%')
 
     if (this.control.type === CapabilityControlType.TOGGLE) {
-      this.compactToggle()
+      this.deviceSwitch()
     } else if (this.control.type === CapabilityControlType.SLIDER) {
       this.compactSlider()
     } else if (this.isSteppedControl()) {
@@ -269,69 +336,124 @@ export struct PropertyControl {
     } else if (this.control.type === CapabilityControlType.SELECT) {
       this.compactSelect()
     } else if (this.control.type === CapabilityControlType.TEXT) {
-      this.compactText()
+      this.textEditor()
     } else if (this.control.type === CapabilityControlType.READOUT) {
       this.compactReadout()
     }
   }
 
-  // 开关：仅主电源开关用大圆按钮（开启亮绿 / 关闭暗灰），
-  // 其它开关（指示灯、模式等）使用常规 Switch 开关
   @Builder
-  compactToggle() {
-    if (this.control.isPower) {
-      Stack({ alignContent: Alignment.Center }) {
-        Circle()
-          .width(64)
-          .height(64)
-          .fill(this.boolOf(this.value) ? MijiaOnButton : MijiaOffButton)
-        SymbolGlyph($r('sys.symbol.power'))
-          .fontSize(26)
-          .fontColor([this.boolOf(this.value) ? Color.White : MijiaOverviewCardText])
-      }
-      .width(64)
-      .height(64)
-      .enabled(this.control.writable)
-      .scale({
-        x: this.powerPressed ? 0.92 : 1,
-        y: this.powerPressed ? 0.92 : 1
+  deviceSwitch() {
+    Toggle({ type: ToggleType.Switch, isOn: switchState(this.value) === true })
+      .width(52)
+      .height(30)
+      .responseRegion({ x: -6, y: -8, width: 64, height: 46 })
+      .selectedColor(HwColor.primary)
+      .enabled(this.control.writable && !this.busy)
+      .accessibilityText(this.control.label)
+      .onChange((on: boolean) => {
+        if (switchState(this.value) !== on) {
+          this.onChanged(on);
+        }
       })
-      .animation({ duration: 120, curve: Curve.EaseOut })
-      .onTouch((event: TouchEvent) => {
-        this.powerPressed = event.type === TouchType.Down;
-      })
-      .onClick(() => {
-        this.onChanged(!this.boolOf(this.value));
-      })
-    } else {
-      Row({ space: 8 }) {
-        Text(this.boolOf(this.value) ? '开启' : '关闭')
-          .fontFamily(this.appFontFamily(this.boolOf(this.value) ? '开启' : '关闭'))
-          .fontWeight(this.appFontWeight())
-          .fontSize(14)
-          .fontColor(MijiaOverviewCardValue)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.boolOf(this.value) })
-          .enabled(this.control.writable)
-          .selectedColor(MijiaOnButton)
-          .switchPointColor(Color.White)
-          .onChange((isOn: boolean) => {
-            if (isOn === this.boolOf(this.lastValue)) {
-              return;
-            }
-            this.onChanged(isOn);
-          })
-      }
-      .width('100%')
-      .height(64)
-      .alignItems(VerticalAlign.Center)
-    }
   }
 
-  // 滑块：数值 + 滑块
+  @Builder
+  switchChoices() {
+    Row({ space: 3 }) {
+      ForEach([false, true], (on: boolean) => {
+        Text(on ? '开' : '关')
+          .layoutWeight(1)
+          .height(38)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .textAlign(TextAlign.Center)
+          .fontColor(switchState(this.value) === on
+            ? (on ? HwColor.accentText : HwColor.textPrimary) : HwColor.textSecondary)
+          .backgroundColor(switchState(this.value) === on
+            ? (on ? HwColor.accentFill : MijiaOverviewCard) : Color.Transparent)
+          .borderRadius(11)
+          .accessibilityText(this.control.label + (on ? '开启' : '关闭') +
+            (switchState(this.value) === on ? '，已选择' : ''))
+          .onClick(() => {
+            if (this.sceneSelected !== undefined || !this.control.readable || switchState(this.value) !== on) {
+              this.onChanged(on);
+            }
+          })
+      }, (on: boolean) => String(on))
+    }
+    .width('100%')
+    .padding(3)
+    .borderRadius(14)
+    .backgroundColor(this.isDarkMode ? '#2C3744' : '#EDF2F6')
+    .enabled(this.control.writable)
+  }
+
+  private isColorTempSlider(): boolean {
+    const label = this.control.label.toLowerCase();
+    const unit = this.control.unit.trim().toLowerCase();
+    return unit === 'k' || label.includes('色温') || label.includes('color-temp') || label.includes('color temperature');
+  }
+
+  private toHex2(value: number): string {
+    const v = Math.max(0, Math.min(255, Math.round(value)));
+    return v < 16 ? '0' + v.toString(16) : v.toString(16);
+  }
+
+  private mixHexColor(from: string, to: string, t: number): string {
+    const ratio = Math.max(0, Math.min(1, t));
+    const a = parseInt(from.substring(1), 16);
+    const b = parseInt(to.substring(1), 16);
+    const r = ((a >> 16) & 255) + ((((b >> 16) & 255) - ((a >> 16) & 255)) * ratio);
+    const g = ((a >> 8) & 255) + ((((b >> 8) & 255) - ((a >> 8) & 255)) * ratio);
+    const bl = (a & 255) + (((b & 255) - (a & 255)) * ratio);
+    return '#' + this.toHex2(r) + this.toHex2(g) + this.toHex2(bl);
+  }
+
+  private colorTempRatio(): number {
+    const min = this.control.min;
+    const max = this.control.max;
+    if (max <= min) return 0.5;
+    const raw = this.sliderPreview !== undefined ? this.sliderPreview :
+      (this.hasValue() ? this.numberOf(this.value) : (min + max) / 2);
+    return Math.max(0, Math.min(1, (raw - min) / (max - min)));
+  }
+
+  private colorTempColorAt(ratio: number): string {
+    const t = Math.max(0, Math.min(1, ratio));
+    if (t <= 0.5) {
+      return this.mixHexColor('#FFC46B', '#FFF4E0', t * 2);
+    }
+    return this.mixHexColor('#FFF4E0', '#B8DCFF', (t - 0.5) * 2);
+  }
+
+  private sliderTrackColor(): ResourceColor | LinearGradient {
+    if (this.isColorTempSlider()) {
+      return new LinearGradient([
+        { color: '#FFC46B', offset: 0.0 },
+        { color: '#FFF4E0', offset: 0.5 },
+        { color: '#B8DCFF', offset: 1.0 }
+      ]);
+    }
+    return this.isDarkMode ? '#293545' : '#E5EDF5';
+  }
+
+  private sliderSelectedColor(): ResourceColor | LinearGradient {
+    if (this.isColorTempSlider()) {
+      const ratio = this.colorTempRatio();
+      return new LinearGradient([
+        { color: '#FFC46B', offset: 0.0 },
+        { color: this.colorTempColorAt(ratio * 0.5), offset: 0.5 },
+        { color: this.colorTempColorAt(ratio), offset: 1.0 }
+      ]);
+    }
+    return HwColor.primary;
+  }
+
+  // 滑块：数值 + 沉浸光感粒子滑块
   @Builder
   compactSlider() {
-    Column({ space: 6 }) {
+    Column({ space: 8 }) {
       Text(this.sliderText())
         .fontFamily(this.appFontFamily(this.sliderText()))
         .fontWeight(this.appFontWeight())
@@ -339,30 +461,37 @@ export struct PropertyControl {
         .fontWeight(FontWeight.Bold)
         .fontColor(MijiaOverviewCardValue)
       Slider({
-        value: this.numberOf(this.value),
+        value: this.sliderPreview ?? (this.hasValue() ? this.numberOf(this.value) : this.control.min),
         min: this.control.min,
         max: this.control.max,
-        step: this.control.step,
-        style: SliderStyle.OutSet
+        step: this.control.step > 0 ? this.control.step : 1,
+        style: SliderStyle.InSet
       })
+        .width('100%')
+        .height(36)
+        .trackThickness(24)
+        .trackBorderRadius(12)
+        .selectedBorderRadius(12)
+        .trackColor(this.sliderTrackColor())
+        .selectedColor(this.sliderSelectedColor())
+        .blockColor('#FFFFFF')
+        .blockSize({ width: 32, height: 32 })
+        .blockBorderColor('#1F0A59F7')
+        .blockBorderWidth(1)
+        .sliderInteractionMode(SliderInteraction.SLIDE_AND_CLICK)
         .enabled(this.control.writable)
+        .opacity(this.control.writable ? 1 : 0.45)
         .onChange((value: number, mode: SliderChangeMode) => {
-          if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
-            return;
-          }
-          if (value === this.numberOf(this.lastValue)) {
-            return;
-          }
-          this.onChanged(value);
+          this.changeSlider(value, mode);
         })
     }
     .width('100%')
   }
 
-  // 温度/音量：数值 + 滑块（所有数值调节统一改为滑块）
+  // 温度/音量：数值 + 沉浸光感粒子滑块
   @Builder
   compactStepped() {
-    Column({ space: 6 }) {
+    Column({ space: 8 }) {
       Text(this.steppedText())
         .fontFamily(this.appFontFamily(this.steppedText()))
         .fontWeight(this.appFontWeight())
@@ -370,160 +499,518 @@ export struct PropertyControl {
         .fontWeight(FontWeight.Bold)
         .fontColor(MijiaOverviewCardValue)
       Slider({
-        value: this.displayValue(),
+        value: this.sliderPreview ?? (this.hasValue() ? this.displayValue() : this.controlMin()),
         min: this.controlMin(),
         max: this.controlMax(),
         step: this.controlStep(),
-        style: SliderStyle.OutSet
+        style: SliderStyle.InSet
       })
+        .width('100%')
+        .height(36)
+        .trackThickness(24)
+        .trackBorderRadius(12)
+        .selectedBorderRadius(12)
+        .trackColor(this.sliderTrackColor())
+        .selectedColor(this.sliderSelectedColor())
+        .blockColor('#FFFFFF')
+        .blockSize({ width: 32, height: 32 })
+        .blockBorderColor('#1F0A59F7')
+        .blockBorderWidth(1)
+        .sliderInteractionMode(SliderInteraction.SLIDE_AND_CLICK)
         .enabled(this.control.writable)
+        .opacity(this.control.writable ? 1 : 0.45)
         .onChange((value: number, mode: SliderChangeMode) => {
-          if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
-            return;
-          }
-          if (value === this.lastDisplayValue()) {
-            return;
-          }
-          this.onChanged(this.commitDisplayValue(value));
+          this.changeSlider(value, mode);
         })
     }
     .width('100%')
   }
 
-  // 枚举选择：胶囊选项，选中高亮
+  private isSegmentedEligible(): boolean {
+    const count = this.control.options.length;
+    if (count < 2 || count > 4) {
+      return false;
+    }
+    const maxLen = count <= 3 ? 6 : 4;
+    for (let i = 0; i < count; i++) {
+      if (this.control.options[i].trim().length > maxLen) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private isLevelOptionSet(): boolean {
+    const label = this.control.label;
+    if (label.includes('挡') || label.includes('档') || label.includes('风速') || label.includes('流速') ||
+      label.includes('力度') || label.includes('等级')) {
+      return true;
+    }
+    for (let i = 0; i < this.control.options.length; i++) {
+      const opt = this.control.options[i];
+      if (opt.includes('挡') || opt.includes('档') || opt === '低' || opt === '中' || opt === '高') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private optionAccentColor(option: string): string {
+    const s = option.toLowerCase();
+    if (s.includes('日光') || s.includes('暖') || s.includes('制热') || s.includes('强')) {
+      return '#F59E0B';
+    }
+    if (s.includes('月光') || s.includes('夜') || s.includes('睡眠') || s.includes('静音')) {
+      return '#6366F1';
+    }
+    if (s.includes('制冷') || s.includes('冷') || s.includes('自然')) {
+      return '#0EA5E9';
+    }
+    if (s.includes('自动') || s.includes('智能') || s.includes('生态')) {
+      return '#10B981';
+    }
+    return '#0A59F7';
+  }
+
+  private readoutBadgeTone(text: string): 'active' | 'warn' | 'off' | 'none' {
+    const s = text.trim().toLowerCase();
+    if (s.length === 0 || s === '--' || s === '暂未读取') {
+      return 'none';
+    }
+    if (s.includes('异常') || s.includes('故障') || s.includes('报警') || s.includes('缺水') ||
+      s.includes('过期') || s.includes('低电') || s.includes('不足') || s.includes('污染') || s.includes('较差')) {
+      return 'warn';
+    }
+    if (s === '开启' || s === '已开启' || s === '开' || s === '运行中' || s === '工作中' ||
+      s === '正常' || s === '在线' || s === '优' || s === '良好' || s === '充电中' || s === '满电') {
+      return 'active';
+    }
+    if (s === '关闭' || s === '已关闭' || s === '关' || s === '待机' || s === '停止' ||
+      s === '已停止' || s === '离线' || s === '空闲' || s === '休眠') {
+      return 'off';
+    }
+    return 'none';
+  }
+
+  private readoutPercentValue(): number | undefined {
+    if (!this.hasValue()) {
+      return undefined;
+    }
+    const unit = this.control.unit.trim();
+    if (unit !== '%') {
+      return undefined;
+    }
+    const num = this.numberOf(this.value);
+    if (num < 0 || num > 100) {
+      return undefined;
+    }
+    return num;
+  }
+
+  private percentProgressColor(pct: number): ResourceColor {
+    if (pct < 15) {
+      return '#EF4444';
+    }
+    if (pct < 30) {
+      return '#F59E0B';
+    }
+    return '#10B981';
+  }
+
+  private badgeDotColor(tone: 'active' | 'warn' | 'off'): ResourceColor {
+    if (tone === 'active') {
+      return '#10B981';
+    }
+    if (tone === 'warn') {
+      return '#F59E0B';
+    }
+    return this.isDarkMode ? '#64748B' : '#94A3B8';
+  }
+
+  private badgeTextColor(tone: 'active' | 'warn' | 'off'): ResourceColor {
+    if (tone === 'active') {
+      return this.isDarkMode ? '#34D399' : '#059669';
+    }
+    if (tone === 'warn') {
+      return this.isDarkMode ? '#FBBF24' : '#D97706';
+    }
+    return HwColor.textSecondary;
+  }
+
+  private badgeBackgroundColor(tone: 'active' | 'warn' | 'off'): ResourceColor {
+    if (tone === 'active') {
+      return this.isDarkMode ? '#2610B981' : '#1610B981';
+    }
+    if (tone === 'warn') {
+      return this.isDarkMode ? '#2BF59E0B' : '#1CF59E0B';
+    }
+    return this.isDarkMode ? '#24303E' : '#EEF2F6';
+  }
+
+  @Builder
+  levelBars(level: number, total: number, selected: boolean) {
+    Row({ space: 2 }) {
+      ForEach(Array.from<number, number>({ length: Math.min(4, Math.max(1, total)) }, (_: number, i: number) => i),
+        (barIdx: number) => {
+          Row()
+            .width(3)
+            .height(5 + barIdx * 3)
+            .borderRadius(1.5)
+            .backgroundColor(barIdx <= level
+              ? (selected ? HwColor.primary : (this.isDarkMode ? '#8DA2B8' : '#7A8CA0'))
+              : (this.isDarkMode ? '#2C3745' : '#D4DDE7'))
+        }, (barIdx: number) => `lb_${barIdx}`)
+    }
+    .alignItems(VerticalAlign.Bottom)
+    .height(14)
+  }
+
+  // 枚举选择：2~4 项短标签渲染为鸿蒙分段胶囊控制器（带档位指示条/模式色点），多项渲染为整齐圆角选项网格
+  private isMotorControl(): boolean {
+    return this.control.label.includes('电机');
+  }
+
+  private selectOptionItems(): SelectOption[] {
+    const items: SelectOption[] = [];
+    for (let i = 0; i < this.control.options.length; i++) {
+      items.push({ value: this.control.options[i] });
+    }
+    return items;
+  }
+
+  private isOptionSelected(index: number): boolean {
+    const target = this.control.optionValues[index];
+    if (this.value === target) return true;
+    if (this.value === undefined || this.value === null || target === undefined || target === null) return false;
+    return String(this.value) === String(target);
+  }
+
+  private selectedOptionIndex(): number {
+    for (let i = 0; i < this.control.optionValues.length; i++) {
+      if (this.isOptionSelected(i)) return i;
+    }
+    return 0;
+  }
+
+  private selectedOptionLabel(): string {
+    const idx = this.selectedOptionIndex();
+    if (idx >= 0 && idx < this.control.options.length) return this.control.options[idx];
+    return this.control.options.length > 0 ? this.control.options[0] : '';
+  }
+
   @Builder
   compactSelect() {
-    Flex({
-      wrap: FlexWrap.Wrap,
-      justifyContent: FlexAlign.SpaceBetween,
-      alignItems: ItemAlign.Start
-    }) {
-      ForEach(this.control.options, (option: string, index?: number) => {
-        Text(option)
-          .fontFamily(this.appFontFamily(option))
-          .fontWeight(this.appFontWeight())
-          .fontSize(13)
-          .fontColor(this.value === this.control.optionValues[index ?? 0]
-            ? MijiaOverviewCardValue : Color.White)
-          .maxLines(2)
+    if (this.isMotorControl()) {
+      this.compactSelectButtons()
+    } else {
+      Row({ space: 4 }) {
+        Text(this.selectedOptionLabel())
+          .fontSize(15)
+          .fontColor(HwColor.textSecondary)
+          .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .textAlign(TextAlign.Center)
-          .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-          .borderRadius(HwRadius.pill)
-          .backgroundColor(this.value === this.control.optionValues[index ?? 0]
-            ? '#263379B7' : '#1A000000')
-          .border({
-            width: 1,
-            color: this.value === this.control.optionValues[index ?? 0]
-              ? MijiaOverviewCardValue : '#24FFFFFF'
-          })
-          .margin({ bottom: 8 })
-          .enabled(this.control.writable)
+        SymbolGlyph($r('sys.symbol.chevron_down'))
+          .fontSize(14)
+          .fontColor([HwColor.textSecondary])
+      }
+      .height(36)
+      .padding({ left: 4, right: 4 })
+      .alignItems(VerticalAlign.Center)
+      .constraintSize({ maxWidth: '62%' })
+      .enabled(this.control.writable)
+      .opacity(this.control.writable ? 1 : 0.45)
+      .bindMenu(this.selectMenu)
+    }
+  }
+
+  @Builder
+  selectMenu() {
+    Menu() {
+      ForEach(this.control.options, (option: string, index?: number) => {
+        MenuItem({
+          content: option,
+          labelInfo: this.isOptionSelected(index ?? 0) ? '✓' : ''
+        })
+          .selected(this.isOptionSelected(index ?? 0))
+          .contentFontColor(this.isOptionSelected(index ?? 0) ? HwColor.primary : HwColor.textPrimary)
           .onClick(() => {
-            this.onChanged(this.control.optionValues[index ?? 0]);
+            const next = this.control.optionValues[index ?? 0];
+            if (next !== undefined && this.value !== next) {
+              Haptic.soft();
+              this.onChanged(next);
+            }
           })
       }, (option: string, index?: number) => `${index ?? 0}_${option}`)
     }
-    .width('100%')
+  }
+
+  @Builder
+  compactSelectButtons() {
+    if (this.isSegmentedEligible()) {
+      Row({ space: 4 }) {
+        ForEach(this.control.options, (option: string, index?: number) => {
+          Row({ space: 5 }) {
+            if (this.isLevelOptionSet()) {
+              this.levelBars(index ?? 0, this.control.options.length,
+                this.isOptionSelected(index ?? 0))
+            } else {
+              Circle()
+                .width(6)
+                .height(6)
+                .fill(this.isOptionSelected(index ?? 0)
+                  ? this.optionAccentColor(option)
+                  : (this.isDarkMode ? '#4A5A6D' : '#C2CEDB'))
+            }
+            Text(option)
+              .fontFamily(this.appFontFamily(option))
+              .fontWeight(this.isOptionSelected(index ?? 0)
+                ? FontWeight.Medium : this.appFontWeight())
+              .fontSize(14)
+              .fontColor(this.isOptionSelected(index ?? 0)
+                ? HwColor.primary : HwColor.textSecondary)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
+          .layoutWeight(1)
+          .height(40)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .padding({ left: 6, right: 6 })
+          .borderRadius(12)
+          .backgroundColor(this.isOptionSelected(index ?? 0)
+            ? (this.isDarkMode ? '#2A3848' : '#FFFFFF')
+            : Color.Transparent)
+          .shadow(this.isOptionSelected(index ?? 0)
+            ? { radius: 8, color: this.isDarkMode ? '#38000000' : '#14000000', offsetX: 0, offsetY: 2 }
+            : { radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0 })
+          .animation({ duration: 180, curve: Curve.EaseOut })
+          .enabled(this.control.writable)
+          .accessibilityText(option + (this.isOptionSelected(index ?? 0) ? '，已选择' : ''))
+          .onClick(() => {
+            if (this.value !== this.control.optionValues[index ?? 0]) {
+              Haptic.soft();
+              this.onChanged(this.control.optionValues[index ?? 0]);
+            }
+          })
+        }, (option: string, index?: number) => `${index ?? 0}_${option}`)
+      }
+      .width('100%')
+      .padding(4)
+      .borderRadius(16)
+      .backgroundColor(this.isDarkMode ? '#1C2530' : '#EEF3F8')
+    } else {
+      Flex({
+        wrap: FlexWrap.Wrap,
+        justifyContent: FlexAlign.Start,
+        alignItems: ItemAlign.Start
+      }) {
+        ForEach(this.control.options, (option: string, index?: number) => {
+          Row({ space: 6 }) {
+            if (this.isOptionSelected(index ?? 0)) {
+              Circle()
+                .width(6)
+                .height(6)
+                .fill(HwColor.primary)
+            }
+            Text(option)
+              .fontFamily(this.appFontFamily(option))
+              .fontWeight(this.isOptionSelected(index ?? 0)
+                ? FontWeight.Medium : this.appFontWeight())
+              .fontSize(14)
+              .fontColor(this.isOptionSelected(index ?? 0)
+                ? HwColor.primary : HwColor.textPrimary)
+              .wordBreak(WordBreak.BREAK_ALL)
+              .textAlign(TextAlign.Center)
+          }
+          .justifyContent(FlexAlign.Center)
+          .alignItems(VerticalAlign.Center)
+          .constraintSize({ maxWidth: '100%', minWidth: 72, minHeight: 38 })
+          .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+          .borderRadius(13)
+          .backgroundColor(this.isOptionSelected(index ?? 0)
+            ? HwColor.accentFill : (this.isDarkMode ? '#222C37' : '#F0F4F8'))
+          .border({
+            width: 1,
+            color: this.isOptionSelected(index ?? 0)
+              ? (this.isDarkMode ? '#5538BDF8' : '#400A59F7')
+              : Color.Transparent
+          })
+          .margin({ right: 8, bottom: 8 })
+          .animation({ duration: 160, curve: Curve.EaseOut })
+          .enabled(this.control.writable)
+          .accessibilityText(option + (this.isOptionSelected(index ?? 0) ? '，已选择' : ''))
+          .onClick(() => {
+            if (this.value !== this.control.optionValues[index ?? 0]) {
+              Haptic.soft();
+              this.onChanged(this.control.optionValues[index ?? 0]);
+            }
+          })
+        }, (option: string, index?: number) => `${index ?? 0}_${option}`)
+      }
+      .width('100%')
+    }
   }
 
   // 文本输入
   @Builder
-  compactText() {
-    TextInput({ text: this.draft, placeholder: '请输入' })
-      .enabled(this.control.writable)
-      .fontSize(14)
-      .maxLength(200)
-      .enterKeyType(EnterKeyType.Done)
-      .onChange((value: string) => {
-        this.draft = value;
-      })
-      .onSubmit(() => {
-        this.commitText();
-      })
-      .onBlur(() => {
-        this.commitText();
-      })
-      .width('100%')
+  textEditor() {
+    Row({ space: 6 }) {
+      TextInput({ text: this.draft, placeholder: this.control.format === 'string' ? '输入内容' : '输入数值' })
+        .layoutWeight(1)
+        .fontSize(16)
+        .maxLength(200)
+        .enterKeyType(EnterKeyType.Done)
+        .onChange((value: string) => {
+          this.draft = value;
+          if (this.sceneSelected) {
+            this.onSelectionChanged(false);
+          }
+        })
+        .onSubmit(() => { this.commitText(); })
+      Button(this.sceneSelected === undefined ? '设置' : '选用')
+        .height(44)
+        .enabled(this.draft !== this.stringOf(this.lastValue))
+        .onClick(() => { this.commitText(); })
+    }
+    .width('100%')
+    .enabled(this.control.writable)
   }
 
-  // 只读读数：大数值
+  // 只读读数：语义状态胶囊 / 进度条 / 大数值
   @Builder
   compactReadout() {
-    Text(this.readoutText())
-      .fontFamily(this.appFontFamily(this.readoutText()))
-      .fontWeight(this.appFontWeight())
-      .fontSize(22)
-      .fontWeight(FontWeight.Bold)
-      .fontColor(MijiaOverviewCardValue)
-      .maxLines(1)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
+    if (this.readoutBadgeTone(this.readoutText()) !== 'none') {
+      Row({ space: 6 }) {
+        Circle()
+          .width(7)
+          .height(7)
+          .fill(this.badgeDotColor(this.readoutBadgeTone(this.readoutText()) as 'active' | 'warn' | 'off'))
+        Text(this.readoutText())
+          .fontFamily(this.appFontFamily(this.readoutText()))
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.badgeTextColor(this.readoutBadgeTone(this.readoutText()) as 'active' | 'warn' | 'off'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .padding({ left: 11, right: 12, top: 6, bottom: 6 })
+      .borderRadius(14)
+      .backgroundColor(this.badgeBackgroundColor(this.readoutBadgeTone(this.readoutText()) as 'active' | 'warn' | 'off'))
+      .alignItems(VerticalAlign.Center)
+    } else if (this.readoutPercentValue() !== undefined) {
+      Column({ space: 6 }) {
+        Text(this.readoutText())
+          .fontFamily(this.appFontFamily(this.readoutText()))
+          .fontSize(22)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(MijiaOverviewCardValue)
+          .maxLines(1)
+        Progress({ value: this.readoutPercentValue() as number, total: 100, type: ProgressType.Linear })
+          .width('100%')
+          .height(6)
+          .color(this.percentProgressColor(this.readoutPercentValue() as number))
+          .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+          .style({ strokeWidth: 6 })
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+    } else {
+      Text(this.readoutText())
+        .fontFamily(this.appFontFamily(this.readoutText()))
+        .fontWeight(this.appFontWeight())
+        .fontSize(22)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(MijiaOverviewCardValue)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
   }
 
   // 整行卡片（场景动作选择页使用）
   @Builder
   wideContent() {
-    Row() {
+    Row({ space: 8 }) {
+      if (this.sceneSelected !== undefined) {
+        Checkbox()
+          .select(this.sceneSelected === true)
+          .enabled(this.hasValue() && (this.control.type !== CapabilityControlType.TEXT ||
+            this.draft === this.stringOf(this.lastValue)))
+          .selectedColor(HwColor.primary)
+          .accessibilityText('选择动作，' + this.control.label)
+          .onChange((selected: boolean) => { this.onSelectionChanged(selected); })
+      }
       Text(this.control.label)
         .fontFamily(this.appFontFamily(this.control.label))
         .fontWeight(this.appFontWeight())
-        .fontSize(15)
-        .fontColor(Color.White)
-      Blank()
-      if (this.unitText().length > 0 &&
-        !this.isSteppedControl()) {
+        .fontSize(16)
+        .fontColor(this.wideTextColor())
+        .layoutWeight(1)
+      if (this.control.type === CapabilityControlType.SLIDER || this.isSteppedControl()) {
+        Text(this.isSteppedControl() ? this.steppedText() : this.sliderText())
+          .fontSize(this.hasValue() || this.sliderPreview !== undefined ? 16 : 13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.hasValue() || this.sliderPreview !== undefined ? this.wideValueColor() : HwColor.textSecondary)
+      } else if (this.control.type === CapabilityControlType.SELECT) {
+        this.compactSelect()
+      } else if (this.nativeSurface && this.control.type === CapabilityControlType.TOGGLE) {
+        this.deviceSwitch()
+      } else if (this.nativeSurface && this.control.type === CapabilityControlType.READOUT) {
+        this.wideReadout()
+      } else if (this.unitText().length > 0 && this.control.type !== CapabilityControlType.READOUT) {
         Text(this.unitText())
           .fontFamily(this.appFontFamily(this.unitText()))
           .fontWeight(this.appFontWeight())
           .fontSize(12)
-          .fontColor(MijiaOverviewCardText)
+          .fontColor(this.wideTextColor())
       }
     }
     .width('100%')
 
-    if (this.control.type === CapabilityControlType.TOGGLE) {
-      Toggle({ type: ToggleType.Switch, isOn: this.boolOf(this.value) })
-        .enabled(this.control.writable)
-        .onChange((isOn: boolean) => {
-          if (isOn === this.boolOf(this.lastValue)) {
-            return;
-          }
-          this.onChanged(isOn);
-        })
+    if (!this.nativeSurface && this.control.type === CapabilityControlType.TOGGLE) {
+      this.deviceSwitch()
     }
 
     if (this.control.type === CapabilityControlType.SLIDER) {
       Slider({
-        value: this.numberOf(this.value),
+        value: this.sliderPreview ?? (this.hasValue() ? this.numberOf(this.value) : this.control.min),
         min: this.control.min,
         max: this.control.max,
-        step: this.control.step,
-        style: SliderStyle.OutSet
+        step: this.control.step > 0 ? this.control.step : 1,
+        style: SliderStyle.InSet
       })
+        .width('100%')
+        .height(36)
+        .trackThickness(24)
+        .trackBorderRadius(12)
+        .selectedBorderRadius(12)
+        .trackColor(this.sliderTrackColor())
+        .selectedColor(this.sliderSelectedColor())
+        .blockColor('#FFFFFF')
+        .blockSize({ width: 32, height: 32 })
+        .blockBorderColor('#1F0A59F7')
+        .blockBorderWidth(1)
+        .sliderInteractionMode(SliderInteraction.SLIDE_AND_CLICK)
         .enabled(this.control.writable)
+        .opacity(this.control.writable ? 1 : 0.45)
         .onChange((value: number, mode: SliderChangeMode) => {
-          if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
-            return;
-          }
-          if (value === this.numberOf(this.lastValue)) {
-            return;
-          }
-          this.onChanged(value);
+          this.changeSlider(value, mode);
         })
+    }
 
-      Text(this.sliderText())
-        .fontFamily(this.appFontFamily(this.sliderText()))
-        .fontWeight(this.appFontWeight())
-        .fontSize(20)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Color.White)
+    if (this.control.type === CapabilityControlType.SLIDER && this.control.unit === 'K') {
+      Row() {
+        Text('暖光').fontSize(12).fontColor(HwColor.textSecondary)
+        Blank()
+        Text('冷光').fontSize(12).fontColor(HwColor.textSecondary)
+      }
+      .width('100%')
     }
 
     if (this.isSteppedControl()) {
       Row({ space: 8 }) {
         IconCircleButton({
           symbol: $r('sys.symbol.minus'),
-          buttonSize: 36,
+          buttonSize: 44,
           iconSize: 18,
           buttonEnabled: this.control.writable && this.hasValue() &&
             this.displayValue() > this.controlMin(),
@@ -531,27 +1018,36 @@ export struct PropertyControl {
             this.stepSteppedValue(-1);
           }
         })
-        Slider({
-          value: this.displayValue(),
-          min: this.controlMin(),
-          max: this.controlMax(),
-          step: this.controlStep(),
-          style: SliderStyle.OutSet
-        })
-          .layoutWeight(1)
-          .enabled(this.control.writable)
-          .onChange((value: number, mode: SliderChangeMode) => {
-            if (mode !== SliderChangeMode.End && mode !== SliderChangeMode.Click) {
-              return;
-            }
-            if (value === this.lastDisplayValue()) {
-              return;
-            }
-            this.onChanged(this.commitDisplayValue(value));
+        Row() {
+          Slider({
+            value: this.sliderPreview ?? (this.hasValue() ? this.displayValue() : this.controlMin()),
+            min: this.controlMin(),
+            max: this.controlMax(),
+            step: this.controlStep(),
+            style: SliderStyle.InSet
           })
+            .width('100%')
+            .height(36)
+            .trackThickness(24)
+            .trackBorderRadius(12)
+            .selectedBorderRadius(12)
+            .trackColor(this.sliderTrackColor())
+            .selectedColor(this.sliderSelectedColor())
+            .blockColor('#FFFFFF')
+            .blockSize({ width: 32, height: 32 })
+            .blockBorderColor('#1F0A59F7')
+            .blockBorderWidth(1)
+            .sliderInteractionMode(SliderInteraction.SLIDE_AND_CLICK)
+            .enabled(this.control.writable)
+            .opacity(this.control.writable ? 1 : 0.45)
+            .onChange((value: number, mode: SliderChangeMode) => {
+              this.changeSlider(value, mode);
+            })
+        }
+        .layoutWeight(1)
         IconCircleButton({
           symbol: $r('sys.symbol.plus'),
-          buttonSize: 36,
+          buttonSize: 44,
           iconSize: 18,
           buttonEnabled: this.control.writable && this.hasValue() &&
             this.displayValue() < this.controlMax(),
@@ -561,118 +1057,60 @@ export struct PropertyControl {
         })
       }
       .width('100%')
-
-      Text(this.steppedText())
-        .fontFamily(this.appFontFamily(this.steppedText()))
-        .fontWeight(this.appFontWeight())
-        .fontSize(20)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(Color.White)
     }
 
     if (this.control.type === CapabilityControlType.TEXT) {
-      TextInput({ text: this.draft, placeholder: '请输入' })
-        .enabled(this.control.writable)
-        .maxLength(200)
-        .enterKeyType(EnterKeyType.Done)
-        .onChange((value: string) => {
-          this.draft = value;
-        })
-        .onSubmit(() => {
-          this.commitText();
-        })
-        .onBlur(() => {
-          this.commitText();
-        })
+      this.textEditor()
     }
 
-    if (this.control.type === CapabilityControlType.SELECT) {
-      if (this.selectSingleRow) {
-        // 单行等宽摆放：所有挡位/模式按钮占满一排（对齐米家）
-        Row({ space: 8 }) {
-          ForEach(this.control.options, (option: string, index?: number) => {
-            Text(option)
-              .fontFamily(this.appFontFamily(option))
-              .fontWeight(this.appFontWeight())
-              .fontSize(13)
-              .fontColor(this.value === this.control.optionValues[index ?? 0]
-                ? MijiaOverviewCardValue : Color.White)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .textAlign(TextAlign.Center)
-              .height(40)
-              .constraintSize({ minWidth: 56 })
-              .padding({ left: 8, right: 8 })
-              .borderRadius(HwRadius.control)
-              .backgroundColor(this.value === this.control.optionValues[index ?? 0]
-                ? '#263379B7' : '#1A000000')
-              .border({
-                width: 1,
-                color: this.value === this.control.optionValues[index ?? 0]
-                  ? MijiaOverviewCardValue : '#24FFFFFF'
-              })
-              .clip(true)
-              .enabled(this.control.writable)
-              .layoutWeight(1)
-              .onClick(() => {
-                this.onChanged(this.control.optionValues[index ?? 0]);
-              })
-          }, (option: string, index?: number) => `row_${index ?? 0}_${option}`)
-        }
-        .width('100%')
-        .alignItems(VerticalAlign.Center)
-      } else {
-      Flex({
-        wrap: FlexWrap.Wrap,
-        justifyContent: FlexAlign.SpaceBetween,
-        alignItems: ItemAlign.Start
-      }) {
-        ForEach(this.control.options, (option: string, index?: number) => {
-          Column() {
-            Column({ space: 4 }) {
-              Text(option)
-                .fontFamily(this.appFontFamily(option))
-                .fontWeight(this.appFontWeight())
-                .fontSize(14)
-                .fontColor(this.value === this.control.optionValues[index ?? 0]
-                  ? MijiaOverviewCardValue : Color.White)
-                .maxLines(2)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .textAlign(TextAlign.Center)
-            }
-            .width('100%')
-            .constraintSize({ minHeight: 56 })
-            .justifyContent(FlexAlign.Center)
-            .alignItems(HorizontalAlign.Center)
-            .borderRadius(HwRadius.control)
-            .backgroundColor(this.value === this.control.optionValues[index ?? 0]
-              ? '#263379B7' : '#1A000000')
-            .border({
-              width: 1,
-              color: this.value === this.control.optionValues[index ?? 0]
-                ? MijiaOverviewCardValue : '#24FFFFFF'
-            })
-            .clip(true)
-            .enabled(this.control.writable)
-            .onClick(() => {
-              this.onChanged(this.control.optionValues[index ?? 0]);
-            })
-          }
-          .width('48.5%')
-          .margin({ bottom: 10 })
-        }, (option: string, index?: number) => `${index ?? 0}_${option}`)
-      }
-      .width('100%')
-      }
+    if (!this.nativeSurface && this.control.type === CapabilityControlType.READOUT) {
+      this.wideReadout()
     }
+  }
 
-    if (this.control.type === CapabilityControlType.READOUT) {
+  @Builder
+  wideReadout() {
+    if (this.readoutBadgeTone(this.readoutText()) !== 'none') {
+      Row({ space: 6 }) {
+        Circle()
+          .width(7)
+          .height(7)
+          .fill(this.badgeDotColor(this.readoutBadgeTone(this.readoutText()) as 'active' | 'warn' | 'off'))
+        Text(this.readoutText())
+          .fontFamily(this.appFontFamily(this.readoutText()))
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.badgeTextColor(this.readoutBadgeTone(this.readoutText()) as 'active' | 'warn' | 'off'))
+          .maxLines(1)
+      }
+      .padding({ left: 10, right: 11, top: 5, bottom: 5 })
+      .borderRadius(14)
+      .backgroundColor(this.badgeBackgroundColor(this.readoutBadgeTone(this.readoutText()) as 'active' | 'warn' | 'off'))
+      .alignItems(VerticalAlign.Center)
+    } else if (this.readoutPercentValue() !== undefined) {
+      Row({ space: 8 }) {
+        Progress({ value: this.readoutPercentValue() as number, total: 100, type: ProgressType.Linear })
+          .width(64)
+          .height(6)
+          .color(this.percentProgressColor(this.readoutPercentValue() as number))
+          .backgroundColor(this.isDarkMode ? '#293545' : '#E5EDF5')
+          .style({ strokeWidth: 6 })
+        Text(this.readoutText())
+          .fontFamily(this.appFontFamily(this.readoutText()))
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(HwColor.textPrimary)
+      }
+      .alignItems(VerticalAlign.Center)
+    } else {
       Text(this.readoutText())
         .fontFamily(this.appFontFamily(this.readoutText()))
-        .fontWeight(this.appFontWeight())
-        .fontSize(20)
+        .fontSize(16)
         .fontWeight(FontWeight.Medium)
-        .fontColor(Color.White)
+        .fontColor(this.nativeSurface ? HwColor.textSecondary : this.wideTextColor())
+        .constraintSize({ maxWidth: '52%' })
+        .textAlign(TextAlign.End)
+        .wordBreak(WordBreak.BREAK_ALL)
     }
   }
 }

@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -23,13 +25,15 @@ import {
   asNumber,
   asString
 } from '../models/XiaomiAuthInfo';
-import { XiaomiAuthError, XiaomiCloudError, XiaomiErrorCode } from '../models/XiaomiErrors';
+import { XiaomiAuthError, XiaomiCloudError, XiaomiErrorCode, XiaomiNetworkError } from '../models/XiaomiErrors';
 import {
   parseXiaomiDevice,
   parseXiaomiHome,
   parseXiaomiScene,
   XiaomiDevice,
   XiaomiHome,
+  XiaomiHomeMember,
+  XiaomiRoom,
   XiaomiScene
 } from '../models/XiaomiHomeModels';
 import {
@@ -44,7 +48,7 @@ import {
   mijiaParamsToForm
 } from '../utils/MijiaCrypto';
 import { util } from '@kit.ArkTS';
-import { calcGroupId } from '../utils/CryptoUtils';
+import { calcGroupId, sha1Hex } from '../utils/CryptoUtils';
 import { Logger } from '../utils/Logger';
 
 export interface MijiaAuthData {
@@ -57,6 +61,49 @@ export interface MijiaAuthData {
   passO: string;
   userAgent: string;
   locale: string;
+}
+
+function authText(value: string | undefined | null): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  return typeof value === 'string' ? value : String(value);
+}
+
+/**
+ * 旧版登录把长轮询返回的数字型 userId/cUserId 原样落盘，读回后 `auth.userId.length` 为 undefined，
+ * 导致账号卡片显示「未获取到账号」。这里在内存中统一成字符串。
+ */
+export function normalizeMijiaAuth(auth: MijiaAuthData): MijiaAuthData {
+  const locale = authText(auth.locale);
+  return {
+    userId: authText(auth.userId),
+    cUserId: authText(auth.cUserId),
+    passToken: authText(auth.passToken),
+    ssecurity: authText(auth.ssecurity),
+    serviceToken: authText(auth.serviceToken),
+    deviceId: authText(auth.deviceId),
+    passO: authText(auth.passO),
+    userAgent: authText(auth.userAgent),
+    locale: locale.length > 0 ? locale : 'zh_CN'
+  };
+}
+
+const RETRYABLE_READ_URIS: string[] = [
+  '/v2/homeroom/gethome_merged',
+  '/v2/homeroom/member_list',
+  '/v2/home/home_device_list',
+  '/v2/device/deviceinfo',
+  '/miotspec/prop/get',
+  '/scene/list',
+  '/appgateway/miot/appsceneservice/AppSceneService/GetSimpleSceneList',
+  '/v2/user/statistics',
+  '/v2/message/v2/typelist',
+  '/v2/home/standard_consumable_items'
+];
+
+export function isRetryableReadUri(uri: string): boolean {
+  return RETRYABLE_READ_URIS.indexOf(uri) >= 0;
 }
 
 export class MijiaApiClient {
@@ -72,6 +119,31 @@ export class MijiaApiClient {
   }
 
   async request(uri: string, data: Object): Promise<Record<string, Object>> {
+    return (await this.executeWithReadRetry(uri, data)) as Record<string, Object>;
+  }
+
+  async requestResult(uri: string, data: Object): Promise<Object> {
+    return this.executeWithReadRetry(uri, data);
+  }
+
+  private async executeWithReadRetry(uri: string, data: Object): Promise<Object> {
+    const canRetry = isRetryableReadUri(uri);
+    const maxAttempts = canRetry ? 2 : 1;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await this.sendEncryptedPost(uri, data);
+      } catch (err) {
+        if (attempt >= maxAttempts || !this.isTransientNetworkError(err)) {
+          throw err instanceof Error ? err : new Error(String(err));
+        }
+        Logger.warn('transient read error on %{public}s, retrying once', uri);
+        await this.delayMs(350);
+      }
+    }
+    throw new Error('request failed');
+  }
+
+  private async sendEncryptedPost(uri: string, data: Object): Promise<Object> {
     const nonce = genMijiaNonce();
     const signedNonce = getSignedMijiaNonce(this.auth.ssecurity, nonce);
     const params = generateMijiaEncParams(
@@ -93,31 +165,25 @@ export class MijiaApiClient {
         401
       );
     }
-    return this.parseResponse(response, this.auth.ssecurity, nonce) as Record<string, Object>;
-  }
-
-  async requestResult(uri: string, data: Object): Promise<Object> {
-    const nonce = genMijiaNonce();
-    const signedNonce = getSignedMijiaNonce(this.auth.ssecurity, nonce);
-    const params = generateMijiaEncParams(
-      uri,
-      'POST',
-      signedNonce,
-      nonce,
-      [{ key: 'data', value: JSON.stringify(data) }],
-      this.auth.ssecurity
-    );
-    const response = await XiaomiHttpClient.postForm(`${this.baseUrl}${uri}`, mijiaParamsToForm(params), {
-      headers: this.requestHeaders()
-    });
-    if (response.status === 401) {
-      throw new XiaomiAuthError(
-        XiaomiErrorCode.AUTH_TOKEN_EXPIRED,
-        '登录状态已失效，请重新扫码登录',
-        401
-      );
+    if (response.status === 502 || response.status === 503 || response.status === 504) {
+      throw new XiaomiNetworkError(`HTTP ${response.status}`, response.status);
     }
     return this.parseResponse(response, this.auth.ssecurity, nonce);
+  }
+
+  private isTransientNetworkError(err: Object): boolean {
+    if (err instanceof XiaomiAuthError) {
+      return false;
+    }
+    return err instanceof XiaomiNetworkError;
+  }
+
+  private delayMs(ms: number): Promise<void> {
+    return new Promise<void>((resolve: () => void) => {
+      setTimeout((): void => {
+        resolve();
+      }, ms);
+    });
   }
 
   async getStatistics(
@@ -192,16 +258,32 @@ export class MijiaApiClient {
         homes.push(allHomes[i]);
       }
     }
+    return this.getDevicesForHomes(homes);
+  }
+
+  async getDevicesForHomes(homes: XiaomiHome[]): Promise<Record<string, XiaomiDevice>> {
     const result: Record<string, XiaomiDevice> = {};
     for (let i = 0; i < homes.length; i++) {
       const home = homes[i];
       const homeIdValue = home.homeId;
       const ownerId = home.uid;
       const devices = await this.getHomeDevices(homeIdValue, ownerId);
+      const roomByDid: Record<string, XiaomiRoom> = {};
+      for (let r = 0; r < home.roomList.length; r++) {
+        const room = home.roomList[r];
+        for (let k = 0; k < room.dids.length; k++) {
+          roomByDid[room.dids[k]] = room;
+        }
+      }
       for (let j = 0; j < devices.length; j++) {
         const device = devices[j];
         device.homeId = homeIdValue;
         device.homeName = home.name;
+        const room = roomByDid[device.did];
+        if (room !== undefined) {
+          device.roomId = room.roomId;
+          device.roomName = room.name;
+        }
         result[device.did] = device;
       }
     }
@@ -240,7 +322,7 @@ export class MijiaApiClient {
         previousStartDid = startDid;
         startDid = asString(result['max_did']);
         if (startDid.length > 0 && startDid === previousStartDid) {
-          throw new XiaomiCloudError(`device pagination cursor did not advance for home ${homeId}`);
+          throw new XiaomiCloudError(`device pagination cursor did not advance homeId=${homeId}`);
         }
         hasMore = result['has_more'] === true && startDid.length > 0;
       } else {
@@ -292,37 +374,47 @@ export class MijiaApiClient {
   }
 
   async getMessageList(homeId: string, limit: number = 30): Promise<MijiaMessageItem[]> {
-    const endAt = Math.floor(Date.now() / 1000);
-    const data: MijiaMessageListRequest = {
-      begin_at: endAt - 7 * 24 * 3600,
-      end_at: endAt,
-      home_id: Number(homeId),
-      limit: limit,
-      page_id: 0,
-      stick: false
-    };
-    const result = await this.request('/v2/message/v2/list', data);
-    const groupsRaw = result['groups'] instanceof Array
-      ? result['groups'] as Object[]
-      : (result['messages'] instanceof Array ? result['messages'] as Object[] : []);
+    // 优先调用米家云端消息类型列表接口 /v2/message/v2/typelist（空参通用接口，避免 /v2/message/v2/list 返回 invalid param）
+    let result: Record<string, Object> = {};
+    try {
+      const emptyPayload: Record<string, Object> = {};
+      result = await this.request('/v2/message/v2/typelist', emptyPayload);
+      Logger.info('message_typelist keys=%{public}s', Object.keys(result).join(','));
+    } catch (firstErr) {
+      Logger.warn('message_typelist failed, fallback to v2/list: %{public}s',
+        firstErr instanceof Error ? firstErr.message : String(firstErr));
+      const endAt = Math.floor(Date.now() / 1000);
+      const data: MijiaMessageListRequest = {
+        begin_at: endAt - 7 * 24 * 3600,
+        end_at: endAt,
+        home_id: Number(homeId),
+        limit: limit,
+        page_id: 0,
+        stick: false
+      };
+      result = await this.request('/v2/message/v2/list', data);
+    }
+    const groupsRaw = result['messages'] instanceof Array
+      ? result['messages'] as Object[]
+      : (result['groups'] instanceof Array
+        ? result['groups'] as Object[]
+        : (result['list'] instanceof Array ? result['list'] as Object[] : []));
     const items: MijiaMessageItem[] = [];
     for (let i = 0; i < groupsRaw.length; i++) {
       const group = groupsRaw[i];
       if (!(group instanceof Object) || group instanceof Array) {
         continue;
       }
-      const listRaw = (group as Record<string, Object>)['list'];
-      if (!(listRaw instanceof Array)) {
-        continue;
-      }
+      const nested = (group as Record<string, Object>)['list'];
+      const listRaw: Object[] = nested instanceof Array ? nested as Object[] : [group];
       for (let j = 0; j < listRaw.length; j++) {
         const raw: Object = listRaw[j];
         if (!(raw instanceof Object) || raw instanceof Array) {
           continue;
         }
         const entry = raw as Record<string, Object>;
-        let title = '';
-        let desc = '';
+        let title = asString(entry['title']);
+        let desc = asString(entry['desc']);
         const contentRaw = entry['content'];
         let contentObj: Record<string, Object> | null = null;
         if (typeof contentRaw === 'string') {
@@ -338,9 +430,8 @@ export class MijiaApiClient {
           contentObj = contentRaw as Record<string, Object>;
         }
         if (contentObj !== null) {
-          title = asString(contentObj['title']);
-          desc = asString(contentObj['desc']).length > 0
-            ? asString(contentObj['desc']) : asString(contentObj['content']);
+          title = asString(contentObj['title']) || title;
+          desc = asString(contentObj['desc']) || asString(contentObj['content']) || desc;
         }
         const dataRaw = entry['data'];
         if (title.length === 0 && typeof dataRaw === 'string') {
@@ -363,7 +454,8 @@ export class MijiaApiClient {
           continue;
         }
         items.push({
-          messageId: asString(entry['id']),
+          messageId: asString(entry['id'] ?? entry['message_id']) ||
+            sha1Hex(`${homeId}.${time}.${asString(entry['did'])}.${title}.${desc}`),
           title: title.length > 0 ? title : desc,
           desc: title.length > 0 ? desc : '',
           time: time,
@@ -481,6 +573,59 @@ export class MijiaApiClient {
     return this.request('/appgateway/miot/appsceneservice/AppSceneService/NewRunScene', data);
   }
 
+  /**
+   * 启用 / 停用云端自动化场景。
+   * 端点与参数取自官方米家 11.10.703 反编译：AppSceneService/SetSceneStatus，
+   * body = { scene_id, home_id, owner_uid, enable }。
+   */
+  async setSceneEnabled(sceneId: string, homeId: string, enable: boolean): Promise<Record<string, Object>> {
+    const ownerUid = await this.getHomeOwner(homeId);
+    const data: MijiaSceneEnabledRequest = {
+      scene_id: sceneId,
+      home_id: homeId,
+      owner_uid: ownerUid,
+      enable: enable
+    };
+    return this.request('/appgateway/miot/appsceneservice/AppSceneService/SetSceneStatus', data);
+  }
+
+  /**
+   * 家庭成员列表。端点与参数取自官方米家 11.10.703 反编译：
+   * POST /v2/homeroom/member_list，data = { home_owner, home_id }，
+   * 返回 { list: [{ uid, permit_level, inviter, invite_nick, invite_time, permit_new, status, note }] }。
+   */
+  async getHomeMembers(homeId: string, homeOwner: string): Promise<XiaomiHomeMember[]> {
+    const homeIdNumber = Number(homeId);
+    const ownerNumber = Number(homeOwner);
+    if (homeId.length === 0 || homeOwner.length === 0 || !Number.isFinite(homeIdNumber) || !Number.isFinite(ownerNumber)) {
+      return [];
+    }
+    const data: MijiaHomeMemberListRequest = {
+      home_owner: ownerNumber,
+      home_id: homeIdNumber
+    };
+    const result = await this.request('/v2/homeroom/member_list', data);
+    const members: XiaomiHomeMember[] = [];
+    const list = result['list'];
+    if (list instanceof Array) {
+      for (let i = 0; i < list.length; i++) {
+        const raw = list[i] as Record<string, Object>;
+        const uid = asString(raw['uid']);
+        if (uid.length === 0) {
+          continue;
+        }
+        members.push({
+          uid: uid,
+          permitLevel: asNumber(raw['permit_level']),
+          status: asNumber(raw['status']),
+          note: asString(raw['note']),
+          inviteNick: asString(raw['invite_nick'])
+        });
+      }
+    }
+    return members;
+  }
+
   async getHomeOwner(homeId: string): Promise<string> {
     const homes = await this.getHomes();
     for (let i = 0; i < homes.length; i++) {
@@ -488,7 +633,7 @@ export class MijiaApiClient {
         return homes[i].uid;
       }
     }
-    throw new XiaomiCloudError(`home not found: ${homeId}`);
+    throw new XiaomiCloudError(`home not found homeId=${homeId}`);
   }
 
   private requestHeaders(): Record<string, string> {
@@ -521,7 +666,7 @@ export class MijiaApiClient {
       throw new XiaomiCloudError(`mijia api status ${response.status}`, response.status);
     }
     if (response.body.trim().toLowerCase().includes('invalid token')) {
-      throw new XiaomiCloudError('Mijia API returned Invalid Token');
+      throw new XiaomiAuthError(XiaomiErrorCode.AUTH_TOKEN_EXPIRED, '登录已失效，请重新扫码登录', 401);
     }
     let parsed: Object | undefined;
     try {
@@ -536,12 +681,12 @@ export class MijiaApiClient {
       );
       const plainText = new util.TextDecoder('utf-8').decode(decrypted);
       if (plainText.trim().toLowerCase().includes('invalid token')) {
-        throw new XiaomiCloudError('Mijia API returned Invalid Token');
+        throw new XiaomiAuthError(XiaomiErrorCode.AUTH_TOKEN_EXPIRED, '登录已失效，请重新扫码登录', 401);
       }
       try {
         parsed = JSON.parse(plainText) as Object;
       } catch (err) {
-        throw new XiaomiCloudError(`Mijia API returned non-JSON response: ${plainText.trim().slice(0, 80)}`);
+        throw new XiaomiCloudError('Mijia API returned non-JSON response');
       }
     }
     if (parsed === null || parsed === undefined) {
@@ -621,6 +766,10 @@ export interface MijiaConsumableDetail {
   name: string;
   percent: number;
   remainText: string;
+  /** 服务端耗材状态：1 正常，2 不足，3 耗尽（缺省 -1） */
+  state: number;
+  /** inadeq 阈值（百分比），-1 表示服务端未给出 */
+  inadequatePercent: number;
 }
 
 export interface MijiaConsumableItem {
@@ -682,10 +831,23 @@ function parseConsumableDetails(entries: Record<string, Object>[]): MijiaConsuma
     } else if (typeof leftDayRaw === 'number' && leftDayRaw > 0) {
       remainText = `剩余约 ${leftDayRaw} 天`;
     }
+    const state = parseConsumableNumber(obj['state']);
+    let inadequatePercent = -1;
+    const inadeqRaw = obj['inadeq'];
+    if (typeof inadeqRaw === 'string' && inadeqRaw.length > 0) {
+      try {
+        const inadeqObj = JSON.parse(inadeqRaw) as Record<string, Object>;
+        inadequatePercent = parseConsumableNumber(inadeqObj['val']);
+      } catch (err) {
+        inadequatePercent = -1;
+      }
+    }
     results.push({
       name: name,
       percent: percent,
-      remainText: remainText
+      remainText: remainText,
+      state: state,
+      inadequatePercent: inadequatePercent
     });
   }
   return results;
@@ -703,6 +865,18 @@ interface MijiaSceneRunRequest {
   scene_type: number;
   home_id: string;
   owner_uid: string;
+}
+
+interface MijiaSceneEnabledRequest {
+  scene_id: string;
+  home_id: string;
+  owner_uid: string;
+  enable: boolean;
+}
+
+interface MijiaHomeMemberListRequest {
+  home_owner: number;
+  home_id: number;
 }
 
 interface MijiaStatisticsRequest {

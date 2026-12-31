@@ -16,15 +16,29 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { router } from '@kit.ArkUI';
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
 import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { text } from '@kit.ArkGraphics2D';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText, MijiaOverviewCardValue, MijiaSheetBackground } from '../utils/DesignTokens';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  sheetBlurStyle,
+  sheetSurfaceGradient,
+  sheetSystemMaterial,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 import { IconCircleButton } from '../components/IconCircleButton';
+import { SheetTitleBar } from '../components/SheetTitleBar';
 import { AppBackground } from '../components/AppBackground';
 import { AppSettingsStore } from '../storage/AppSettingsStore';
 import { FeedbackLogService } from '../services/FeedbackLogService';
@@ -32,7 +46,9 @@ import { FeedbackLogService } from '../services/FeedbackLogService';
 @Entry
 @Component
 struct FontManagePage {
+  private scroller: Scroller = new Scroller();
   @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
   @StorageProp('statusBarHeight') statusBarHeight: number = 0;
   @StorageProp('isDarkMode') isDarkMode: boolean = false;
   @StorageLink('customFonts') customFonts: string[] = [];
@@ -48,7 +64,7 @@ struct FontManagePage {
   @State showRenameSheet: boolean = false;
 
   private fontDir(): string {
-    const context = getContext(this) as common.UIAbilityContext;
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     return `${context.filesDir}/custom_fonts`;
   }
 
@@ -217,31 +233,34 @@ struct FontManagePage {
 
   @Builder
   renameSheet() {
-    Column({ space: 16 }) {
-      Column({ space: 6 }) {
-        Text('重命名字体')
-          .fontFamily(this.appFontFamily('重命名字体'))
-          .fontWeight(this.appFontWeight())
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(HwColor.textPrimary)
+    Column({ space: 0 }) {
+      SheetTitleBar({
+        title: '重命名字体',
+        onClose: () => {
+          this.showRenameSheet = false;
+        }
+      })
+      Column({ space: 16 }) {
         Text('输入新名称，扩展名将自动保持 .ttf / .otf')
           .fontFamily(this.appFontFamily('输入新名称，扩展名将自动保持 .ttf / .otf'))
           .fontWeight(this.appFontWeight())
           .fontSize(12)
           .fontColor(HwColor.textSecondary)
-      }
-      .alignItems(HorizontalAlign.Start)
-      .width('100%')
+          .width('100%')
 
       TextInput({ placeholder: '输入新字体名', text: this.renameDraft })
         .width('100%')
         .height(44)
-        .fontSize(15)
+        .fontSize(16)
         .fontColor(HwColor.textPrimary)
         .placeholderColor(HwColor.textSecondary)
-        .backgroundColor(MijiaOverviewCard)
-        .border({ width: 1, color: '#24FFFFFF' })
+        .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
         .borderRadius(HwRadius.control)
         .padding({ left: HwSpace.md, right: HwSpace.md })
         .clip(true)
@@ -253,7 +272,7 @@ struct FontManagePage {
         Text(this.renameError)
           .fontFamily(this.appFontFamily(this.renameError))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(HwColor.danger)
           .width('100%')
       }
@@ -262,21 +281,31 @@ struct FontManagePage {
         Button('取消', { type: ButtonType.Capsule, stateEffect: true })
           .layoutWeight(1)
           .height(44)
-          .fontSize(15)
+          .fontSize(16)
           .fontColor(MijiaOverviewCardText)
-          .backgroundColor(MijiaOverviewCard)
-          .border({ width: 1, color: '#24FFFFFF' })
+          .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
           .onClick(() => {
             this.showRenameSheet = false;
           })
         Button('确定', { type: ButtonType.Capsule, stateEffect: true })
           .layoutWeight(1)
           .height(44)
-          .fontSize(15)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(MijiaOverviewCardValue)
-          .backgroundColor(MijiaOverviewCard)
-          .border({ width: 1, color: '#24FFFFFF' })
+          .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
           .enabled(this.renameDraft.trim().length > 0)
           .opacity(this.renameDraft.trim().length > 0 ? 1 : 0.4)
           .onClick(() => {
@@ -284,16 +313,20 @@ struct FontManagePage {
           })
       }
       .width('100%')
+      }
+      .width('100%')
+      .padding({ left: HwSpace.lg, right: HwSpace.lg, top: 4, bottom: 24 })
     }
     .width('100%')
-    .padding({ left: HwSpace.lg, right: HwSpace.lg, top: 16, bottom: 24 })
+    .linearGradient(sheetSurfaceGradient(this.isDarkMode))
   }
 
   build() {
+    HdsNavigation() {
     Stack({ alignContent: Alignment.TopStart }) {
       AppBackground()
       Column() {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 0 }) {
             Blank().height(56 + this.statusBarHeight)
             Column({ space: 12 }) {
@@ -301,7 +334,7 @@ struct FontManagePage {
                 Text(this.message)
                   .fontFamily(this.appFontFamily(this.message))
                   .fontWeight(this.appFontWeight())
-                  .fontSize(13)
+                  .fontSize(14)
                   .fontColor(HwColor.primary)
                   .width('100%')
                   .padding({ left: 4, right: 4 })
@@ -322,8 +355,8 @@ struct FontManagePage {
                     Text(this.aliasOf(fileName))
                       .fontFamily(this.appFontFamily(this.aliasOf(fileName)))
                       .fontWeight(this.appFontWeight())
-                      .fontSize(15)
-                      .fontColor(Color.White)
+                      .fontSize(16)
+                      .fontColor(HwColor.textPrimary)
                       .maxLines(1)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                     Text(fileName)
@@ -338,19 +371,29 @@ struct FontManagePage {
                   .layoutWeight(1)
                   Button('改名', { type: ButtonType.Capsule, stateEffect: true })
                     .height(32)
-                    .fontSize(13)
+                    .fontSize(14)
                     .fontColor(Color.White)
-                    .backgroundColor(MijiaOverviewCard)
-                    .border({ width: 1, color: '#24FFFFFF' })
+                    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
                     .onClick(() => {
                       this.startRename(index);
                     })
                   Button('删除', { type: ButtonType.Capsule, stateEffect: true })
                     .height(32)
-                    .fontSize(13)
+                    .fontSize(14)
                     .fontColor(HwColor.danger)
-                    .backgroundColor(MijiaOverviewCard)
-                    .border({ width: 1, color: '#24FFFFFF' })
+                    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
                     .onClick(() => {
                       this.confirmDelete(index);
                     })
@@ -358,8 +401,13 @@ struct FontManagePage {
                 .width('100%')
                 .padding(HwSpace.lg)
                 .borderRadius(HwRadius.card)
-                .backgroundColor(MijiaOverviewCard)
-                .border({ width: 1, color: '#24FFFFFF' })
+                .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+      .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+      .border({
+        width: cardGlassBorderWidth(this.glassCardEnabled),
+        color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+      })
+      .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
                 .clip(true)
               }, (fileName: string, index: number) => `${index}_${fileName}`)
             }
@@ -378,49 +426,45 @@ struct FontManagePage {
       .height('100%')
       .backgroundColor(Color.Transparent)
 
-      Row() {
-        IconCircleButton({
-          symbol: $r('sys.symbol.chevron_left'),
-          buttonSize: 40,
-          iconSize: 20,
-          tint: '#FFFFFF',
-          onAction: () => {
-            router.back();
-          }
-        })
-        Text('管理字体')
-          .fontFamily(this.appFontFamily('管理字体'))
-          .fontWeight(this.appFontWeight())
-          .margin({ left: HwSpace.md })
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Blank()
-      }
-      .width('100%')
-      .height(56 + this.statusBarHeight)
-      .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .bindSheet($$this.showRenameSheet, this.renameSheet(), {
-      height: SheetSize.MEDIUM,
+      height: SheetSize.FIT_CONTENT,
       dragBar: true,
-            backgroundColor: MijiaSheetBackground,
+      backgroundColor: Color.Transparent,
       showClose: false,
+      blurStyle: sheetBlurStyle(),
+      systemMaterial: sheetSystemMaterial(),
       onDisappear: () => {
         this.renameIndex = -1;
       }
     })
     .keyboardShortcut(FunctionKey.ESC, [], () => {
-      router.back();
+      this.getUIContext().getRouter().back();
     })
+    }
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '管理字体' },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
+      }
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
   }
 }

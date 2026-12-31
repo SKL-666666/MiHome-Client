@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
+  <defs>
+    <linearGradient id="avbg" x1="6" y1="4" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60C3FF"/><stop offset="52%" stop-color="#1E7CFF"/><stop offset="100%" stop-color="#0A45D4"/>
+    </linearGradient>
+    <linearGradient id="avhi" x1="12" y1="6" x2="40" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="avfg" x1="20" y1="14" x2="36" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#DCEBFF"/>
+    </linearGradient>
+  </defs>
+  <circle cx="28" cy="28" r="28" fill="url(#avbg)"/>
+  <ellipse cx="24" cy="14" rx="18" ry="10" fill="url(#avhi)"/>
+  <circle cx="28" cy="21.5" r="8.2" fill="url(#avfg)"/>
+  <path d="M13 46.2C14.8 37.8 20.6 33.5 28 33.5C35.4 33.5 41.2 37.8 43 46.2C38.8 49.9 33.6 52 28 52C22.4 52 17.2 49.9 13 46.2Z" fill="url(#avfg)"/>
+  <circle cx="28" cy="28" r="27" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="2"/>
+</svg>

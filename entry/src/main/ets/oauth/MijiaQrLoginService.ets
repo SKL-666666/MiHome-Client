@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -41,8 +43,8 @@ interface LoginJson {
   psecurity?: string;
   nonce?: string;
   passToken?: string;
-  userId?: string;
-  cUserId?: string;
+  userId?: string | number;
+  cUserId?: string | number;
 }
 
 export class MijiaQrLoginService {
@@ -91,9 +93,14 @@ export class MijiaQrLoginService {
     });
     this.updateCookies(response);
     const data = parseLoginJson(response.body);
-    if (data.psecurity === undefined || data.ssecurity === undefined ||
-      data.passToken === undefined || data.userId === undefined ||
-      data.cUserId === undefined) {
+    // 长轮询返回的 userId / cUserId 可能是 JSON 数字，落盘前统一成字符串，避免后续 .length 等字符串操作拿到 undefined。
+    const psecurity = toLoginText(data.psecurity);
+    const ssecurity = toLoginText(data.ssecurity);
+    const passToken = toLoginText(data.passToken);
+    const userId = toLoginText(data.userId);
+    const cUserId = toLoginText(data.cUserId);
+    if (psecurity.length === 0 || ssecurity.length === 0 || passToken.length === 0 ||
+      userId.length === 0 || cUserId.length === 0) {
       throw new XiaomiAuthError(XiaomiErrorCode.AUTH_TOKEN_EXCHANGE_FAILED, 'invalid qr poll response');
     }
     if (data.location !== undefined && data.location.length > 0) {
@@ -104,10 +111,10 @@ export class MijiaQrLoginService {
     }
     const serviceToken = this.extractServiceToken(this.cookies);
     return {
-      userId: data.userId,
-      cUserId: data.cUserId,
-      passToken: data.passToken,
-      ssecurity: data.ssecurity,
+      userId: userId,
+      cUserId: cUserId,
+      passToken: passToken,
+      ssecurity: ssecurity,
       serviceToken: serviceToken,
       deviceId: this.deviceId,
       passO: this.passO,
@@ -209,6 +216,13 @@ function randomHex(length: number): string {
     result += bytes[i].toString(16).padStart(2, '0');
   }
   return result.slice(0, length);
+}
+
+function toLoginText(value: string | number | undefined | null): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  return typeof value === 'string' ? value : String(value);
 }
 
 function mergeCookie(current: string, pair: string): string {

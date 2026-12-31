@@ -1,0 +1,30 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "shortcut_lights_off",
+      "label": "$string:shortcut_lights_off_label",
+      "icon": "$media:ico",
+      "wants": [
+        {
+          "bundleName": "com.miju.client",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "uri": "zhiju://lights-off"
+        }
+      ]
+    },
+    {
+      "shortcutId": "shortcut_smart_scenes",
+      "label": "$string:shortcut_smart_label",
+      "icon": "$media:ico",
+      "wants": [
+        {
+          "bundleName": "com.miju.client",
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "uri": "zhiju://smart"
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@
     "pages/FamilySelectPage",
     "pages/SettingsPage",
     "pages/AppearanceSettingsPage",
+    "pages/HomeLayoutPage",
     "pages/BackupRestorePage",
     "pages/RoomsPage",
     "pages/ConsumablesPage",
@@ -12,6 +13,7 @@
     "pages/FeedbackPage",
     "pages/BackgroundCropPage",
     "pages/FontManagePage",
-    "pages/SceneCreatePage"
+    "pages/SceneCreatePage",
+    "pages/WidgetManagePage"
   ]
 }

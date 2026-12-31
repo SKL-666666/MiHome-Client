@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="pf_body" x1="13" y1="6" x2="35" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="55%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="pf_top" x1="14" y1="6" x2="34" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <!-- Sculpted vertical humidifier/purifier tower -->
+  <rect x="13" y="6.5" width="22" height="35" rx="6.5" fill="url(#pf_body)"/>
+  <!-- Recessed top outlet bezel -->
+  <rect x="15.5" y="8.5" width="17" height="4.2" rx="2.1" fill="url(#pf_top)" fill-opacity="0.82"/>
+  <rect x="19" y="9.8" width="10" height="1.6" rx="0.8" fill="#065F46" fill-opacity="0.45"/>
+  <!-- Signature circular OLED display -->
+  <circle cx="24" cy="20.5" r="5" fill="#064E3B" fill-opacity="0.65" stroke="#D1FAE5" stroke-opacity="0.8" stroke-width="1.2"/>
+  <path d="M24 17.5C22.4 19.6 21.8 20.6 21.8 21.5C21.8 22.8 22.8 23.7 24 23.7C25.2 23.7 26.2 22.8 26.2 21.5C26.2 20.6 25.6 19.6 24 17.5Z" fill="#A7F3D0"/>
+  <!-- Precision horizontal intake vents -->
+  <rect x="18" y="30" width="12" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.72"/>
+  <rect x="18" y="33.5" width="12" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.52"/>
+  <rect x="18" y="37" width="12" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.34"/>
+  <!-- Vertical body specular edge -->
+  <path d="M15.8 15.5V35.5" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

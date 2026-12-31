@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -48,7 +50,8 @@ export class MijiaDeviceTransport implements SelectableDeviceTransport {
     if (results.length === 0) {
       return undefined;
     }
-    return (results[0] as Record<string, Object>)['value'];
+    const result = results[0] as Record<string, Object>;
+    return Number(result['code'] ?? 0) === 0 ? result['value'] : undefined;
   }
 
   async getProperties(did: string, params: DevicePropertyParam[]): Promise<DevicePropertyResult[]> {

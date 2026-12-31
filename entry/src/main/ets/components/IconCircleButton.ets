@@ -16,8 +16,22 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
+import { HwColor } from '../utils/DesignTokens';
+import {
+  sheetCloseMaterialModifier
+} from '../utils/SystemMaterial';
+
+class NoopIconMaterialModifier implements AttributeModifier<CommonAttribute> {
+  applyNormalAttribute(instance: CommonAttribute): void {
+  }
+}
+
+const noopIconMaterialModifier: AttributeModifier<CommonAttribute> = new NoopIconMaterialModifier();
 
 @Component
 export struct IconCircleButton {
@@ -25,11 +39,19 @@ export struct IconCircleButton {
   @Prop iconSize: number = 20;
   @Prop buttonEnabled: boolean = true;
   @Prop @Watch('handleSpinningChange') spinning: boolean = false;
-  @Prop tint: string = '#182431';
+  @Prop tint: ResourceColor = '';
+  @Prop glass: boolean = false;
+  @StorageProp('isDarkMode') isDarkMode: boolean = false;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
+  @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
   @State spinAngle: number = 0;
   symbol: Resource = $r('sys.symbol.house');
   onAction: () => void = (): void => {
   };
+
+  private resolvedTint(): ResourceColor {
+    return this.tint === '' ? HwColor.textPrimary : this.tint;
+  }
 
   private handleSpinningChange(): void {
     if (!this.spinning) {
@@ -42,7 +64,7 @@ export struct IconCircleButton {
       if (this.spinning) {
         SymbolGlyph(this.symbol)
           .fontSize(this.iconSize)
-          .fontColor([this.tint])
+          .fontColor([this.resolvedTint()])
           .rotate({ z: 1, angle: this.spinAngle })
           .animation({
             duration: 900,
@@ -56,12 +78,17 @@ export struct IconCircleButton {
       } else {
         SymbolGlyph(this.symbol)
           .fontSize(this.iconSize)
-          .fontColor([this.tint])
+          .fontColor([this.resolvedTint()])
       }
     }
     .width(this.buttonSize)
     .height(this.buttonSize)
-    .backgroundColor('#14000000')
+    .backgroundColor(this.glass
+      ? (this.isDarkMode ? '#331A2430' : '#99FFFFFF')
+      : (this.isDarkMode ? '#1AFFFFFF' : '#0F000000'))
+    .attributeModifier(this.glass
+      ? sheetCloseMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode)
+      : noopIconMaterialModifier)
     .enabled(this.buttonEnabled)
     .onClick(() => {
       this.onAction();

@@ -16,10 +16,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 import { hdsEffect } from '@kit.UIDesignKit';
+import { HwColor } from '../utils/DesignTokens';
 
 @Component
 export struct PressableButton {
@@ -29,20 +32,37 @@ export struct PressableButton {
   @Prop fullWidth: boolean = true;
   @Prop buttonHeight: number = 48;
   @Prop role: ButtonRole = ButtonRole.NORMAL;
+  @StorageProp('isDarkMode') isDarkMode: boolean = false;
   onAction: () => void = (): void => {
   };
   @State private pressShadow: hdsEffect.PressShadowType = hdsEffect.PressShadowType.NONE;
 
+  private buttonBg(): ResourceColor {
+    if (this.role === ButtonRole.ERROR) {
+      return this.emphasized ? HwColor.danger : (this.isDarkMode ? '#332022' : '#FDECEC');
+    }
+    return this.emphasized ? HwColor.primary : (this.isDarkMode ? '#252E38' : '#EBF0F5');
+  }
+
+  private buttonFg(): ResourceColor {
+    if (this.role === ButtonRole.ERROR) {
+      return this.emphasized ? '#FFFFFF' : HwColor.danger;
+    }
+    return this.emphasized ? '#FFFFFF' : HwColor.textPrimary;
+  }
+
   build() {
     Button(this.label, {
       type: ButtonType.Capsule,
-      buttonStyle: this.emphasized ? ButtonStyleMode.EMPHASIZED : ButtonStyleMode.NORMAL,
-      controlSize: ControlSize.NORMAL,
       stateEffect: true,
       role: this.role
     })
       .width(this.fullWidth ? '100%' : 'auto')
       .height(this.buttonHeight)
+      .backgroundColor(this.buttonBg())
+      .fontColor(this.buttonFg())
+      .fontSize(16)
+      .fontWeight(FontWeight.Medium)
       .enabled(!this.loading)
       .visualEffect(new hdsEffect.HdsEffectBuilder().pressShadow(this.pressShadow).buildEffect())
       .onTouch((event: TouchEvent) => {

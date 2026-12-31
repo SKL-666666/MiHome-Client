@@ -16,26 +16,40 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
+import { deviceSymbol } from '../utils/DeviceSymbol';
+import { DeviceOverrideStore } from '../storage/DeviceOverrideStore';
+import { DeviceRemovalStore } from '../storage/DeviceRemovalStore';
+import { userMessage } from '../models/XiaomiErrors';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
 import { common } from '@kit.AbilityKit';
-import { router } from '@kit.ArkUI';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText, MijiaOverviewCardValue, MijiaSheetBackground } from '../utils/DesignTokens';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  immersiveSheetOptions,
+  pillMaterialModifier,
+  sheetBlurStyle,
+  sheetSurfaceGradient,
+  sheetSystemMaterial,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 import { IconCircleButton } from '../components/IconCircleButton';
+import { SheetTitleBar } from '../components/SheetTitleBar';
 import { AppBackground } from '../components/AppBackground';
 import { xiaomiDataService } from '../services/XiaomiDataService';
 import { FeedbackLogService } from '../services/FeedbackLogService';
 import { XiaomiDevice, XiaomiHome, XiaomiRoom } from '../models/XiaomiHomeModels';
+import { filterRooms, roomSummary, RoomDeviceEntry } from '../utils/RoomSummary';
 import { RoomStore, UserRoom } from '../storage/RoomStore';
-
-interface RoomDeviceEntry {
-  did: string;
-  name: string;
-  online: boolean;
-  location: string;
-  homeId: string;
-}
 
 interface HomeOption {
   id: string;
@@ -54,28 +68,16 @@ const EMPTY_ROOM: UserRoom = {
 @Entry
 @Component
 struct RoomsPage {
+  private scroller: Scroller = new Scroller();
   @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
   @StorageLink('cardsFromTop') cardsFromTop: boolean = true;
   @StorageLink('fontMode') fontMode: string = 'system';
   @StorageLink('fontFamilyEn') fontFamilyEn: string = 'system';
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
   @StorageLink('fontWeightMode') fontWeightMode: string = 'system';
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
@@ -88,6 +90,7 @@ struct RoomsPage {
   @StorageProp('currentWidthBreakpoint') @Watch('onBreakpointChange')
   widthBp: WidthBreakpoint = WidthBreakpoint.WIDTH_SM;
   @State isWideScreen: boolean = false;
+  @State searchKeyword: string = '';
   @State rooms: UserRoom[] = [];
   @State homes: XiaomiHome[] = [];
   @State devices: RoomDeviceEntry[] = [];
@@ -101,6 +104,7 @@ struct RoomsPage {
   @State showRoomSheet: boolean = false;
   @State showAddRoomSheet: boolean = false;
   @State showAddDevicesSheet: boolean = false;
+  @State sheetScrollBodyHeight: number = 200;
   @State floorDraft: string = '';
   @State roomNameDraft: string = '';
   @State selectedDids: string[] = [];
@@ -127,16 +131,20 @@ struct RoomsPage {
     }
     this.errorMessage = '';
     try {
-      const context = getContext(this) as common.UIAbilityContext;
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const snapshot = await xiaomiDataService.getHomeSnapshot(context, false);
       const deviceMap = JSON.parse(snapshot.devicesJson) as Record<string, XiaomiDevice>;
       const entries: RoomDeviceEntry[] = [];
+      const hidden = new Set<string>(DeviceRemovalStore.load());
+      const names = DeviceOverrideStore.loadNameOverrides();
       const dids = Object.keys(deviceMap);
       for (let i = 0; i < dids.length; i++) {
         const device = deviceMap[dids[i]];
+        if (hidden.has(device.did)) continue;
         entries.push({
+          model: device.model,
           did: device.did,
-          name: device.name,
+          name: names[device.did] || device.name,
           online: device.online,
           location: this.deviceLocation(device),
           homeId: device.homeId
@@ -149,7 +157,7 @@ struct RoomsPage {
       });
       this.devices = entries;
     } catch (err) {
-      this.errorMessage = err instanceof Error ? err.message : '设备加载失败';
+      this.errorMessage = userMessage(err as Error, '设备加载失败');
     } finally {
       if (!silent) {
         this.loading = false;
@@ -164,7 +172,7 @@ struct RoomsPage {
 
   async loadHomes(): Promise<void> {
     try {
-      const context = getContext(this) as common.UIAbilityContext;
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const snapshot = await xiaomiDataService.getHomeSnapshot(context, false);
       const homes = JSON.parse(snapshot.homesJson) as XiaomiHome[];
       this.homes = homes;
@@ -250,10 +258,13 @@ struct RoomsPage {
   }
 
   roomDeviceCountText(room: UserRoom): string {
-    if (room.homeName.length > 0) {
-      return `${room.homeName} · ${room.dids.length} 台设备`;
-    }
-    return `${room.dids.length} 台设备`;
+    const devices = this.roomDevices(room);
+    const online = devices.filter(device => device.online).length;
+    return (room.homeName ? room.homeName + ' · ' : '') + `${devices.length} 台设备 · ${online} 台在线`;
+  }
+
+  private matchingRooms(): UserRoom[] {
+    return filterRooms(this.rooms, this.devices, this.searchKeyword);
   }
 
   findDevice(did: string): RoomDeviceEntry | null {
@@ -452,7 +463,10 @@ struct RoomsPage {
     this.floorDraft = '';
     this.roomNameDraft = '';
     this.showAddRoomSheet = false;
-    this.getUIContext().getPromptAction().showToast({ message: '房间已创建' });
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: '房间已创建' });
+    } catch (_err) {
+    }
   }
 
   confirmDeleteRoom(): void {
@@ -489,25 +503,29 @@ struct RoomsPage {
     this.rooms = next;
     this.selectedRoomId = '';
     this.showRoomSheet = false;
-    this.getUIContext().getPromptAction().showToast({ message: '房间已删除' });
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: '房间已删除' });
+    } catch (_err) {
+    }
   }
 
   @Builder
   roomCard(room: UserRoom) {
     Row({ space: 12 }) {
+      SymbolGlyph($r('sys.symbol.house')).fontSize(24).fontColor([HwColor.primary]).width(40)
       Column({ space: 4 }) {
         Text(this.latestRoomTitle(room.id))
           .fontFamily(this.appFontFamily(this.latestRoomTitle(room.id)))
           .fontWeight(this.appFontWeight())
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor(Color.White)
+          .fontColor(HwColor.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(this.latestRoomCountText(room.id))
           .fontFamily(this.appFontFamily(this.latestRoomCountText(room.id)))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(MijiaOverviewCardText)
       }
       .alignItems(HorizontalAlign.Start)
@@ -519,8 +537,13 @@ struct RoomsPage {
     .width('100%')
     .padding(HwSpace.lg)
     .borderRadius(HwRadius.card)
-    .backgroundColor(MijiaOverviewCard)
-    .border({ width: 1, color: '#24FFFFFF' })
+    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
     .clip(true)
     .hoverEffect(HoverEffect.Highlight)
     .onClick(() => {
@@ -531,12 +554,14 @@ struct RoomsPage {
   @Builder
   roomDeviceRow(device: RoomDeviceEntry) {
     Row({ space: 12 }) {
+      Image(deviceSymbol(device.model, device.name))
+        .width(40).height(40).objectFit(ImageFit.Contain).opacity(device.online ? 1 : 0.45)
       Column({ space: 2 }) {
         Text(device.name)
           .fontFamily(this.appFontFamily(device.name))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
-          .fontColor(Color.White)
+          .fontSize(16)
+          .fontColor(HwColor.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (device.location.length > 0) {
@@ -564,39 +589,33 @@ struct RoomsPage {
     .padding(HwSpace.md)
     .borderRadius(HwRadius.control)
     .backgroundColor(MijiaOverviewCard)
-    .border({ width: 1, color: '#24FFFFFF' })
     .clip(true)
     .onClick(() => {
       this.confirmRemoveDevice(device);
     })
   }
 
+  sheetScrollHeight(maxHeight: number): number {
+    return Math.min(Math.max(this.sheetScrollBodyHeight, 80), maxHeight);
+  }
+
+  trackSheetBodyHeight(area: Area): void {
+    const height = area.height;
+    if (typeof height === 'number' && height > 0 &&
+      Math.abs(height - this.sheetScrollBodyHeight) >= 0.5) {
+      this.sheetScrollBodyHeight = height;
+    }
+  }
+
   @Builder
   roomDeviceSheet() {
     Column({ space: 0 }) {
-      Row({ space: 12 }) {
-        Text(this.roomTitle(this.selectedRoomData()))
-          .fontFamily(this.appFontFamily(this.roomTitle(this.selectedRoomData())))
-          .fontWeight(this.appFontWeight())
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(HwColor.textPrimary)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
-        IconCircleButton({
-          symbol: $r('sys.symbol.xmark'),
-          buttonSize: 36,
-          iconSize: 18,
-          onAction: (): void => {
-            this.showRoomSheet = false;
-          }
-        })
-      }
-      .width('100%')
-      .height(56)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: HwSpace.lg, right: HwSpace.lg })
+      SheetTitleBar({
+        title: this.roomTitle(this.selectedRoomData()),
+        onClose: (): void => {
+          this.showRoomSheet = false;
+        }
+      })
 
       if (this.selectedRoomData().id.length > 0) {
         if (this.loading) {
@@ -623,9 +642,13 @@ struct RoomsPage {
             .width('100%')
             .padding({ left: HwSpace.lg, right: HwSpace.lg })
             .margin({ top: 12 })
+            .onAreaChange((_oldArea: Area, newArea: Area) => {
+              this.trackSheetBodyHeight(newArea);
+            })
           }
           .width('100%')
-          .layoutWeight(1)
+          .height(this.sheetScrollHeight(480))
+          .align(Alignment.Top)
           .scrollBar(BarState.Off)
         }
       }
@@ -633,28 +656,22 @@ struct RoomsPage {
       Row({ space: 12 }) {
         Button('添加到本房间', { type: ButtonType.Capsule, stateEffect: true })
           .height(44)
-          .fontSize(15)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(MijiaOverviewCardValue)
           .backgroundColor(MijiaOverviewCard)
-          .border({ width: 1, color: '#24FFFFFF' })
           .layoutWeight(1)
           .onClick(() => {
             this.openAddDevicesSheet();
           })
-          .bindSheet($$this.showAddDevicesSheet, this.addDevicesSheet(), {
-            height: SheetSize.MEDIUM,
-            dragBar: true,
-            backgroundColor: MijiaSheetBackground,
-            showClose: false,
-          })
+          .bindSheet($$this.showAddDevicesSheet, this.addDevicesSheet(),
+            immersiveSheetOptions(SheetSize.FIT_CONTENT))
         Button('删除本房间', { type: ButtonType.Capsule, stateEffect: true })
           .height(44)
-          .fontSize(15)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(HwColor.danger)
           .backgroundColor(MijiaOverviewCard)
-          .border({ width: 1, color: '#24FFFFFF' })
           .layoutWeight(1)
           .onClick(() => {
             this.confirmDeleteRoom();
@@ -666,18 +683,20 @@ struct RoomsPage {
       .margin({ top: 6, bottom: 24 })
     }
     .width('100%')
-    .height('100%')
+    .linearGradient(sheetSurfaceGradient(this.isDarkMode))
   }
 
   @Builder
   addDeviceRow(device: RoomDeviceEntry) {
     Row({ space: 12 }) {
+      Image(deviceSymbol(device.model, device.name))
+        .width(40).height(40).objectFit(ImageFit.Contain).opacity(device.online ? 1 : 0.45)
       Column({ space: 2 }) {
         Text(device.name)
           .fontFamily(this.appFontFamily(device.name))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
-          .fontColor(Color.White)
+          .fontSize(16)
+          .fontColor(HwColor.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         if (device.location.length > 0) {
@@ -717,7 +736,6 @@ struct RoomsPage {
     .padding(HwSpace.md)
     .borderRadius(HwRadius.control)
     .backgroundColor(MijiaOverviewCard)
-    .border({ width: 1, color: '#24FFFFFF' })
     .clip(true)
     .onClick(() => {
       this.toggleDeviceSelection(device.did);
@@ -727,29 +745,12 @@ struct RoomsPage {
   @Builder
   addDevicesSheet() {
     Column({ space: 0 }) {
-      Row({ space: 12 }) {
-        Text(`添加到「${this.selectedRoomData().name}」`)
-          .fontFamily(this.appFontFamily(`添加到「${this.selectedRoomData().name}」`))
-          .fontWeight(this.appFontWeight())
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(HwColor.textPrimary)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
-        IconCircleButton({
-          symbol: $r('sys.symbol.xmark'),
-          buttonSize: 36,
-          iconSize: 18,
-          onAction: (): void => {
-            this.showAddDevicesSheet = false;
-          }
-        })
-      }
-      .width('100%')
-      .height(56)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: HwSpace.lg, right: HwSpace.lg })
+      SheetTitleBar({
+        title: `添加到「${this.selectedRoomData().name}」`,
+        onClose: (): void => {
+          this.showAddDevicesSheet = false;
+        }
+      })
 
       Text('选择要添加到该房间的设备')
         .fontFamily(this.appFontFamily('选择要添加到该房间的设备'))
@@ -776,9 +777,13 @@ struct RoomsPage {
           .width('100%')
           .padding({ left: HwSpace.lg, right: HwSpace.lg })
           .margin({ top: 12 })
+          .onAreaChange((_oldArea: Area, newArea: Area) => {
+            this.trackSheetBodyHeight(newArea);
+          })
         }
         .width('100%')
-        .layoutWeight(1)
+        .height(this.sheetScrollHeight(480))
+        .align(Alignment.Top)
         .scrollBar(BarState.Off)
       }
 
@@ -796,33 +801,18 @@ struct RoomsPage {
         })
     }
     .width('100%')
-    .height('100%')
+    .linearGradient(sheetSurfaceGradient(this.isDarkMode))
   }
 
   @Builder
   addRoomSheet() {
     Column({ space: 0 }) {
-      Row({ space: 12 }) {
-        Text('添加房间')
-          .fontFamily(this.appFontFamily('添加房间'))
-          .fontWeight(this.appFontWeight())
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(HwColor.textPrimary)
-          .layoutWeight(1)
-        IconCircleButton({
-          symbol: $r('sys.symbol.xmark'),
-          buttonSize: 36,
-          iconSize: 18,
-          onAction: (): void => {
-            this.showAddRoomSheet = false;
-          }
-        })
-      }
-      .width('100%')
-      .height(56)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: HwSpace.lg, right: HwSpace.lg })
+      SheetTitleBar({
+        title: '添加房间',
+        onClose: (): void => {
+          this.showAddRoomSheet = false;
+        }
+      })
 
       Column({ space: 12 }) {
         Column({ space: 6 }) {
@@ -839,6 +829,8 @@ struct RoomsPage {
               .fontColor(HwColor.textPrimary)
               .selectedOptionFontColor(HwColor.textPrimary)
               .optionFontColor(HwColor.textPrimary)
+              .showDefaultSelectedIcon(true)
+              .showInSubWindow(true)
               .width('100%')
               .onSelect((index: number, value?: string) => {
                 this.selectedHomeIndex = index;
@@ -849,7 +841,7 @@ struct RoomsPage {
             Text('暂无家庭可选，请先返回首页加载家庭')
               .fontFamily(this.appFontFamily('暂无家庭可选，请先返回首页加载家庭'))
               .fontWeight(this.appFontWeight())
-              .fontSize(13)
+              .fontSize(14)
               .fontColor(HwColor.textSecondary)
           }
         }
@@ -865,12 +857,11 @@ struct RoomsPage {
           TextInput({ placeholder: '例如：3、B1', text: this.floorDraft })
             .width('100%')
             .height(44)
-            .fontSize(15)
+            .fontSize(16)
             .fontColor(HwColor.textPrimary)
             .placeholderColor(MijiaOverviewCardText)
             .backgroundColor(MijiaOverviewCard)
             .borderRadius(HwRadius.control)
-            .border({ width: 1, color: '#24FFFFFF' })
             .clip(true)
             .padding({ left: HwSpace.md, right: HwSpace.md })
             .onChange((text: string) => {
@@ -889,11 +880,10 @@ struct RoomsPage {
           TextInput({ placeholder: '例如：卧室、客厅', text: this.roomNameDraft })
             .width('100%')
             .height(44)
-            .fontSize(15)
+            .fontSize(16)
             .fontColor(HwColor.textPrimary)
             .placeholderColor(HwColor.textSecondary)
             .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
             .borderRadius(HwRadius.control)
             .clip(true)
             .padding({ left: HwSpace.md, right: HwSpace.md })
@@ -911,11 +901,10 @@ struct RoomsPage {
         Button('确认创建', { type: ButtonType.Capsule, stateEffect: true })
           .width(220)
           .height(44)
-          .fontSize(15)
+          .fontSize(16)
           .fontWeight(FontWeight.Medium)
           .fontColor(MijiaOverviewCardValue)
           .backgroundColor(MijiaOverviewCard)
-          .border({ width: 1, color: '#24FFFFFF' })
           .enabled(this.floorDraft.trim().length > 0 && this.roomNameDraft.trim().length > 0)
           .opacity(this.floorDraft.trim().length > 0 && this.roomNameDraft.trim().length > 0 ? 1 : 0.4)
           .onClick(() => {
@@ -927,14 +916,15 @@ struct RoomsPage {
       .margin({ top: 24, bottom: 24 })
     }
     .width('100%')
-    .height('100%')
+    .linearGradient(sheetSurfaceGradient(this.isDarkMode))
   }
 
   build() {
+    HdsNavigation() {
     Stack({ alignContent: Alignment.TopStart }) {
       AppBackground()
       Column() {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 0 }) {
             Blank().height(this.topOffset())
             Column({ space: 12 }) {
@@ -960,7 +950,34 @@ struct RoomsPage {
                   .fontColor(HwColor.textSecondary)
                   .padding({ top: 24, bottom: 24 })
               }
-              ForEach(this.rooms, (room: UserRoom) => {
+              if (this.rooms.length > 0) {
+                Search({ value: this.searchKeyword, placeholder: '搜索房间、楼层、家庭或设备' })
+                  .id('roomSearch')
+                  .width('100%')
+                  .height(48)
+                  .textFont({ size: 14 })
+                  .placeholderFont({ size: 14 })
+                  .fontColor(HwColor.textPrimary)
+                  .placeholderColor(HwColor.textSecondary)
+                  .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+                  .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+                  .border({
+                    width: cardGlassBorderWidth(this.glassCardEnabled),
+                    color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+                  })
+                  .borderRadius(24)
+                  .clip(true)
+                  .attributeModifier(pillMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode))
+                  .keyboardShortcut('F', [ModifierKey.CTRL], () => {
+                    this.getUIContext().getFocusController().requestFocus('roomSearch');
+                  })
+                  .onChange((value: string) => { this.searchKeyword = value; })
+                Text(roomSummary(this.matchingRooms(), this.devices)).width('100%').fontSize(14).fontColor(HwColor.textSecondary)
+                if (this.matchingRooms().length === 0) {
+                  Text('没有匹配的房间').fontSize(14).fontColor(HwColor.textSecondary)
+                }
+              }
+              ForEach(this.matchingRooms(), (room: UserRoom) => {
                 this.roomCard(room)
               }, (room: UserRoom) => room.id)
               if (this.rooms.length === 0) {
@@ -971,8 +988,8 @@ struct RoomsPage {
                   Text('添加房间')
                     .fontFamily(this.appFontFamily('添加房间'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
-                    .fontColor(Color.White)
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
                     .layoutWeight(1)
                   SymbolGlyph($r('sys.symbol.chevron_right'))
                     .fontSize(16)
@@ -982,17 +999,12 @@ struct RoomsPage {
                 .padding(HwSpace.lg)
                 .borderRadius(HwRadius.card)
                 .backgroundColor(MijiaOverviewCard)
-                .border({ width: 1, color: '#24FFFFFF' })
                 .clip(true)
                 .onClick(() => {
                   this.showAddRoomSheet = true;
                 })
-                .bindSheet($$this.showAddRoomSheet, this.addRoomSheet(), {
-                  height: SheetSize.MEDIUM,
-                  dragBar: true,
-            backgroundColor: MijiaSheetBackground,
-                  showClose: false,
-                })
+                .bindSheet($$this.showAddRoomSheet, this.addRoomSheet(),
+                  immersiveSheetOptions(SheetSize.FIT_CONTENT))
               }
             }
             .width('100%')
@@ -1013,68 +1025,57 @@ struct RoomsPage {
       .height('100%')
       .backgroundColor(Color.Transparent)
 
-      Row() {
-        IconCircleButton({
-          symbol: $r('sys.symbol.chevron_left'),
-          tint: '#FFFFFF',
-          buttonSize: 40,
-          iconSize: 20,
-          onAction: (): void => {
-            router.back();
-          }
-        })
-        Text('房间')
-          .fontFamily(this.appFontFamily('房间'))
-          .fontWeight(this.appFontWeight())
-          .margin({ left: HwSpace.md })
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Blank()
-        if (this.rooms.length > 0) {
-          Column() {
-            IconCircleButton({
-              symbol: $r('sys.symbol.plus'),
-              tint: '#FFFFFF',
-              buttonSize: 40,
-              iconSize: 20,
-              onAction: (): void => {
-                this.showAddRoomSheet = true;
-              }
-            })
-          }
-          .bindSheet($$this.showAddRoomSheet, this.addRoomSheet(), {
-            height: SheetSize.MEDIUM,
-            dragBar: true,
-            backgroundColor: MijiaSheetBackground,
-            showClose: false,
-          })
-        }
-      }
-      .width('100%')
-      .height(56 + this.statusBarHeight)
-      .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
     }
     .width('100%')
     .height('100%')
     .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .bindSheet($$this.showRoomSheet, this.roomDeviceSheet(), {
-      height: SheetSize.MEDIUM,
+      height: SheetSize.FIT_CONTENT,
       dragBar: true,
-            backgroundColor: MijiaSheetBackground,
+      backgroundColor: Color.Transparent,
       showClose: false,
+      blurStyle: sheetBlurStyle(),
+      systemMaterial: sheetSystemMaterial(),
       onDisappear: () => {
         this.refreshPageSilently();
       }
     })
     .keyboardShortcut(FunctionKey.ESC, [], () => {
-      router.back();
+      this.getUIContext().getRouter().back();
     })
+    }
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '房间' },
+        menu: this.rooms.length > 0 ? {
+          value: [{
+            content: {
+              label: '添加房间',
+              icon: $r('sys.symbol.plus'),
+              isEnabled: true,
+              action: () => {
+                this.showAddRoomSheet = true;
+              }
+            }
+          }]
+        } : undefined,
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
+      }
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
   }
 }

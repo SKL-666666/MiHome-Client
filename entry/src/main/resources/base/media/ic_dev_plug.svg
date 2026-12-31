@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="pl_body" x1="9" y1="9" x2="39" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="52%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#5B21B6"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded square smart plug module -->
+  <rect x="9" y="9" width="30" height="30" rx="10" fill="url(#pl_body)"/>
+  <!-- Subtle recessed faceplate -->
+  <rect x="12" y="12" width="24" height="24" rx="7.5" fill="#FFFFFF" fill-opacity="0.1"/>
+  <!-- Dual precision prongs -->
+  <rect x="17.2" y="17.5" width="3.4" height="8" rx="1.7" fill="#FFFFFF"/>
+  <rect x="27.4" y="17.5" width="3.4" height="8" rx="1.7" fill="#FFFFFF"/>
+  <!-- Live emerald power indicator -->
+  <circle cx="24" cy="30.6" r="2.4" fill="#6EE7B7"/>
+  <circle cx="24" cy="30.6" r="4.2" fill="#6EE7B7" fill-opacity="0.22"/>
+</svg>

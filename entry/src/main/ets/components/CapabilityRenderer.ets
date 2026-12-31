@@ -16,11 +16,14 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 import {
   MIoTSpecAction,
+  MIoTSpecInstance,
   MIoTSpecProperty,
   MIoTSpecService
 } from '../models/MIotSpecModels';
@@ -137,6 +140,15 @@ const MIOT_TEXT_DICTIONARY: Record<string, string> = {
   'standard': '标准',
   'night': '夜间',
   'day': '白天',
+  'flow': '流光',
+  'grass': '水草灯',
+  'water grass': '水草灯',
+  'middle': '中',
+  'level1': '一挡',
+  'level2': '二挡',
+  'level3': '三挡',
+  'increase': '调高',
+  'decrease': '调低',
   'cool': '制冷',
   'heat': '制热',
   'dry': '除湿',
@@ -245,8 +257,68 @@ const MIOT_TEXT_DICTIONARY: Record<string, string> = {
 };
 
 /** 全局通用 MIoT 词条翻译：词典精确匹配 + 组合词/分词多级回退，未命中原样返回 */
+const DEVICE_LABELS: Record<string, string> = {
+  '温度值': '温度',
+  '风速对应挡位': '风速挡位',
+  '风扇无级变速': '风速',
+  'alexa调整色温': 'Alexa 色温调节',
+  'average_aqi读取总次数': '平均空气质量采样次数',
+  'aqi传感器运行状态': '空气质量传感器状态',
+  'aqi值对应空气质量': '空气质量等级',
+  'aqi同步时间': '空气质量同步时间',
+  'rfid 标签sn码': '滤芯标签序列号',
+  'app相关配置,供app使用，无实际作用': '应用配置',
+  'i2c错误上报': '总线错误上报',
+  'aqi_good_l': '空气质量优（低）',
+  'aqi_good_h': '空气质量优（高）',
+  'aqi_mid_l': '空气质量中（低）',
+  'aqi_mid_h': '空气质量中（高）',
+  'aqi_bad_l': '空气质量差（低）',
+  'aqi_bad_h': '空气质量差（高）',
+  'reason_hw_boot': '硬件启动',
+  'reason_user_reboot': '手动重启',
+  'reason_update': '更新重启',
+  'reason_wdt': '看门狗复位',
+  'continue': '继续',
+  'hold': '保持'
+};
+
 export function translateMiotText(input: string): string {
-  const key = input.trim().toLowerCase().replace(/[-_]/g, ' ');
+  const text = input.trim();
+  const label = DEVICE_LABELS[text.toLowerCase()];
+  if (typeof label === 'string') {
+    return label;
+  }
+  if (!text || /[\u4e00-\u9fff]/.test(text)) {
+    return text;
+  }
+  const key = text.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[-_\s]+/g, ' ');
+  const level = /^(?:level|gear|speed)\s*(\d+)$/.exec(key);
+  if (level !== null) {
+    return level[1] + ' 挡';
+  }
+  const numberedColor = /^color\s*([1-9][0-9]*)$/.exec(key);
+  if (numberedColor !== null) {
+    return `彩光${numberedColor[1]}`;
+  }
+  if (key === 'pet food out') {
+    return '立即喂食';
+  }
+  if (key === 'reset filter life') {
+    return '重置滤芯寿命';
+  }
+  if (key === 'pump flux') {
+    return '水泵挡位';
+  }
+  if (key === 'feeding measure') {
+    return '喂食份量';
+  }
+  if (key === 'no disturb') {
+    return '勿扰模式';
+  }
+  if (key === 'enable time period') {
+    return '生效时段';
+  }
   const exact = MIOT_TEXT_DICTIONARY[key];
   if (exact !== undefined) {
     return exact;
@@ -1154,8 +1226,7 @@ MIOT_TEXT_DICTIONARY['time'] = '时间';
 MIOT_TEXT_DICTIONARY['date'] = '日期';
 
 const GENERIC_ON_OFF_DESCRIPTIONS: string[] = [
-  'on', 'off', 'switch', 'power', 'enabled', 'disabled', 'standby',
-  'mute', 'lock', 'unlock', 'alarm', 'status', 'state'
+  'on', 'off', 'switch', 'switch status', 'power', '开关', '开关状态'
 ];
 
 function serviceKeyOf(service: MIoTSpecService): string {
@@ -1180,6 +1251,7 @@ function isGenericOnOff(description: string): boolean {
  * 时间戳/历史记录、重复的温湿度历史数据等，用户界面无需展示。
  */
 const HIDDEN_SERVICE_KEYS: string[] = [
+  'device-information',
   'history-time',
   'history-time-ble',
   'custom-environment'
@@ -1243,7 +1315,7 @@ const GENERIC_ACTION_LABELS: string[] = [
 function resolveActionLabel(service: MIoTSpecService, action: MIoTSpecAction, serviceDisplayName?: string): string {
   const raw = action.description.trim().length > 0 ? action.description : action.name;
   const label = translateMiotText(raw);
-  if (GENERIC_ACTION_LABELS.indexOf(label.trim()) < 0) {
+  if (!serviceDisplayName && GENERIC_ACTION_LABELS.indexOf(label.trim()) < 0) {
     return label;
   }
   const serviceName = serviceDisplayName !== undefined && serviceDisplayName.length > 0
@@ -1280,6 +1352,12 @@ export function resolveServiceDisplayNames(services: MIoTSpecService[]): Map<num
     }
     const index = (running.get(key) ?? 0) + 1;
     running.set(key, index);
+    const localized = service.description.trim();
+    if (/[\u4e00-\u9fff]/.test(localized) && services.filter((s: MIoTSpecService): boolean =>
+      serviceKeyOf(s) === key && s.description.trim() === localized).length === 1) {
+      names.set(service.iid, localized);
+      continue;
+    }
     let baseName = SERVICE_LABEL_DICTIONARY[key];
     if (baseName === undefined) {
       const raw = service.description.trim().length > 0 ? service.description : service.name;
@@ -1294,6 +1372,23 @@ export function resolveServiceDisplayNames(services: MIoTSpecService[]): Map<num
 }
 
 const MIOT_UNIT_DICTIONARY: Record<string, string> = {
+  'kelvin': 'K',
+  'degree': '°',
+  'degrees': '°',
+  'second': '秒',
+  'minute': '分钟',
+  'hour': '小时',
+  'day': '天',
+  'days': '天',
+  'times': '次',
+  'kilowatt-hour': 'kWh',
+  'watt-hour': 'Wh',
+  'millivolt': 'mV',
+  'milliampere': 'mA',
+  'liter': 'L',
+  'milliliter': 'mL',
+  'microgram-per-cubic-meter': 'μg/m³',
+  'milligram-per-cubic-meter': 'mg/m³',
   'celsius': '°C',
   'fahrenheit': '°F',
   'percent': '%',
@@ -1376,6 +1471,8 @@ const COMMON_CONTROL_KEYS: string[] = [
   'on',
   'mode',
   'fan-level',
+  'water-pump',
+  'pump-flux',
   'horizontal-swing',
   'vertical-swing',
   'swing-mode',
@@ -1391,9 +1488,16 @@ const COMMON_CONTROL_KEYS: string[] = [
 
 /** 只读属性白名单：米家明面上的常用读数 */
 const COMMON_READOUT_KEYS: string[] = [
+  'current-temperature', 'ambient-temperature', 'indoor-temperature', 'humidity', 'current-humidity',
+  'co2-density', 'pm10-density', 'formaldehyde-density', 'tvoc-density', 'illumination', 'illuminance',
+  'presence-state', 'occupancy-state', 'motion-state', 'door-state', 'contact-state', 'water-leakage',
+  'smoke-density', 'electric-current', 'power-consumption', 'total-energy',
+  'current-position', 'no-motion-duration', 'water-level-status', 'waterbox-status', 'uv-state',
   'temperature',
   'relative-humidity',
   'pm2-5-density',
+  'pm2.5-density',
+  'water-pump-status',
   'battery-level',
   'power',
   'electric-power',
@@ -1432,11 +1536,12 @@ export function isCommonProperty(service: MIoTSpecService, property: MIoTSpecPro
     return false;
   }
   if (key === 'brightness' || key === 'color-temperature') {
-    return serviceKeyOf(service).includes('light');
+    return serviceKeyOf(service).includes('light') && serviceKeyOf(service) !== 'indicator-light';
   }
   if (property.writable) {
     return COMMON_CONTROL_KEYS.indexOf(key) >= 0;
   }
+  if (key === 'status' && ['vacuum', 'curtain', 'washer', 'dishwasher'].includes(serviceKeyOf(service))) return true;
   return COMMON_READOUT_KEYS.indexOf(key) >= 0 || key.includes('tds');
 }
 
@@ -1540,24 +1645,90 @@ export interface ActionArgumentDescriptor {
   optionValues: Object[];
 }
 
+export interface TankMode {
+  id: number;
+  name: string;
+  color: string;
+}
+
+const tankNames: string[] = ['日光', '流光', '水草灯', '白光', '南美风', '溪流风', '自定义', '夜灯模式', '自定义备用'];
+const tankPresets: Record<string, string> = { 'hfjh_nmg': '南美风', 'hfjh_xlg': '溪流风', 'hfjh_white': '白光' };
+
+// 4.1 的条目为模式 ID 或 RGB-名称-ID[-亮度]，顺序由设备决定。
+export function tankModes(raw: Object | undefined, allowed: Object[]): TankMode[] {
+  const modes: TankMode[] = [];
+  if (typeof raw === 'string') {
+    for (const item of raw.split(',')) {
+      const match = /^(?:(\d{1,8})-(.+?)-)?(\d+)(?:-\d+)?$/.exec(item);
+      if (!match) continue;
+      const id = Number(match[3]);
+      if (!allowed.includes(id) || !tankNames[id] || modes.some((m: TankMode) => m.id === id)) continue;
+      let name = tankNames[id];
+      let color = '';
+      if (match[1] && Number(match[1]) <= 0xFFFFFF) {
+        const key = match[2];
+        if (Object.keys(tankPresets).includes(key)) {
+          name = tankPresets[key];
+        } else if (!key.startsWith('hfjh_')) {
+          try {
+            name = decodeURIComponent(key).trim() || name;
+          } catch {
+            name = tankNames[id];
+          }
+          color = '#' + Number(match[1]).toString(16).padStart(6, '0');
+        }
+      }
+      modes.push({ id: id, name: name, color: color });
+    }
+  }
+  if (!modes.length) {
+    for (const id of [3, 4, 5, 7, 0, 1, 2]) {
+      if (allowed.includes(id)) modes.push({ id: id, name: tankNames[id], color: '' });
+    }
+  }
+  return modes;
+}
+
+const FISHBOWL_ENUM_LABELS: Record<string, string[]> = {
+  '2.3': ['一挡', '二挡', '三挡'],
+  '2.6': ['未连接', '关闭', '开启', '低水位', '堵转', '故障'],
+  '5.2': ['未连接', '工作中', '故障'],
+  '6.1': ['空闲', '喂食中'],
+  '6.4': ['按键', '远程'],
+  '6.9': ['成功', '超时', '设备关机'],
+  '6.10': ['未保护', '保护中'],
+  '8.5': tankNames,
+  '8.7': ['低速', '中速', '高速'],
+  '8.9': ['一挡', '二挡', '三挡'],
+  '14.2': ['低亮度', '中亮度', '高亮度'],
+  '15.2': tankNames,
+  '15.5': ['低速', '中速', '高速']
+};
+
 export function resolvePropertyControl(
   service: MIoTSpecService,
   property: MIoTSpecProperty,
-  serviceDisplayName?: string
+  serviceDisplayName?: string,
+  model?: string
 ): PropertyControlDescriptor {
   const type = resolveControlType(property);
   const valueRange = property.valueRange;
   const options: string[] = [];
   const optionValues: Object[] = [];
   const propText = property.description.trim().length > 0 ? property.description : property.name;
-  const isOnOff = isGenericOnOff(propText);
-  const label = resolveLabel(service, propText, isOnOff, serviceDisplayName);
-  const isPower = isPowerProperty(service, property, label);
+  const isOnOff = property.format === 'bool' && isGenericOnOff(propText);
+  const label = serviceKeyOf(service) === 'indicator-light' && propertyKeyOf(property) === 'brightness'
+    ? '指示灯亮度' : resolveLabel(service, propText, isOnOff, serviceDisplayName);
+  const isPower = type === CapabilityControlType.TOGGLE && isPowerProperty(service, property);
   for (let i = 0; i < property.valueList.length; i++) {
     const itemText = property.valueList[i].description.trim().length > 0 ?
       property.valueList[i].description : property.valueList[i].name;
-    options.push(translateMiotText(itemText));
-    optionValues.push(property.valueList[i].value);
+    const value = property.valueList[i].value;
+    const localized = model === 'hfjh.fishbowl.m100' && typeof value === 'number' ?
+      FISHBOWL_ENUM_LABELS[`${service.iid}.${property.iid}`]?.[value] : undefined;
+    options.push(localized && (service.iid === 15 || service.iid === 8) ? localized : /[\u4e00-\u9fff]/.test(itemText) ? translateMiotText(itemText) :
+      (localized ?? translateMiotText(itemText || String(value))));
+    optionValues.push(value);
   }
   return {
     siid: service.iid,
@@ -1574,25 +1745,74 @@ export function resolvePropertyControl(
     readable: property.readable,
     writable: property.writable,
     isPower: isPower,
-    isCommon: isCommonProperty(service, property) || isPower
+    isCommon: isCommonProperty(service, property) || isPower ||
+      (model === 'hfjh.fishbowl.m100' && service.iid === 15 && property.iid === 3)
   };
 }
 
-/**
- * 判断属性是否为设备主电源开关。
- * 主电源开关属性在 MIoT 中通常命名为 power（或 on/off/switch 且服务为 power），
- * 标签兜底匹配“电源开关/开关”，指示灯、模式等其它开关不视为电源开关。
- */
-function isPowerProperty(service: MIoTSpecService, property: MIoTSpecProperty, label: string): boolean {
-  const rawName = property.name.trim().toLowerCase();
-  if (rawName === 'power' || rawName === 'on' || rawName === 'off' || rawName === 'switch') {
-    const serviceKey = serviceKeyOf(service);
-    if (serviceKey === 'power' || serviceKey === 'switch' ||
-      serviceKey.includes('power') || serviceKey.includes('switch')) {
-      return true;
+// 仅用明确的电源属性，避免指示灯、童锁和断电记忆被误当成整机开关。
+const POWER_SERVICES: string[] = [
+  'power', 'switch', 'outlet', 'plug', 'socket', 'power-strip', 'light', 'main-light', 'lamp',
+  'fan', 'air-conditioner', 'air-condition-outlet', 'air-purifier', 'air-fresh', 'heater',
+  'humidifier', 'dehumidifier', 'water-heater', 'gas-water-heater', 'fish-tank', 'mosquito-dispeller',
+  'electric-blanket', 'ceiling-fan', 'air-cooler', 'bath-heater', 'water-purifier', 'dryer'
+];
+
+function isPowerProperty(service: MIoTSpecService, property: MIoTSpecProperty): boolean {
+  const key = propertyKeyOf(property);
+  return property.writable && property.format === 'bool' && property.valueList.length === 0 &&
+    (key === 'on' || key === 'power' || key === 'switch') && POWER_SERVICES.includes(serviceKeyOf(service));
+}
+
+export function findPrimaryPower(spec: MIoTSpecInstance): PropertyControlDescriptor | null {
+  for (const service of spec.services) {
+    for (const prop of service.properties) {
+      if (isPowerProperty(service, prop)) {
+        return resolvePropertyControl(service, prop);
+      }
     }
   }
-  return label === '电源开关' || label === '开关';
+  return null;
+}
+
+export function switchState(value: Object | undefined): boolean | undefined {
+  if (value === true || value === 1 || value === 'true' || value === '1') {
+    return true;
+  }
+  if (value === false || value === 0 || value === 'false' || value === '0') {
+    return false;
+  }
+  return undefined;
+}
+
+export function numericInput(text: string, format: string): number | undefined {
+  const value = Number(text.trim());
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(text.trim()) || !Number.isFinite(value) ||
+    (format === 'int' && !Number.isSafeInteger(value))) {
+    return undefined;
+  }
+  return value;
+}
+
+export function actionInput(arg: ActionArgumentDescriptor, value: Object | undefined): Object | undefined {
+  if (value === undefined || value === null || !String(value).trim()) {
+    return undefined;
+  }
+  if (arg.options.length > 0) {
+    return arg.optionValues.includes(value) ? value : undefined;
+  }
+  if (arg.format === 'bool') {
+    return switchState(value);
+  }
+  if (arg.format === 'string') {
+    return String(value);
+  }
+  const n = numericInput(String(value), arg.format);
+  if (n === undefined || !arg.step) {
+    return n;
+  }
+  const steps = (n - arg.min) / arg.step;
+  return n >= arg.min && n <= arg.max && Math.abs(steps - Math.round(steps)) < 0.000001 ? n : undefined;
 }
 
 export function resolveActionControl(
@@ -1616,16 +1836,28 @@ export function resolveActionControl(
       options.push(translateMiotText(itemText));
       optionValues.push(prop.valueList[j].value);
     }
+    const unit = prop.name === 'feeding-measure' && !prop.unit ? '份' : translateMiotUnit(prop.unit);
+    if (!options.length && range && prop.format === 'int' && Number.isInteger(range.step) &&
+      (range.max - range.min) / range.step <= 5) {
+      for (let i = 0; i <= 5; i++) {
+        const n = range.min + i * range.step;
+        if (n > range.max) {
+          break;
+        }
+        options.push(String(n) + unit);
+        optionValues.push(n);
+      }
+    }
     const argText = prop.description.trim().length > 0 ? prop.description : prop.name;
     const isArgOnOff = isGenericOnOff(argText);
     args.push({
       piid: piid,
       label: resolveLabel(service, argText, isArgOnOff, serviceDisplayName),
       format: prop.format,
-      unit: translateMiotUnit(prop.unit),
+      unit: unit,
       min: range === null ? 0 : range.min,
-      max: range === null ? 100 : range.max,
-      step: range === null ? 1 : range.step,
+      max: range === null ? 0 : range.max,
+      step: range === null ? 0 : range.step,
       options: options,
       optionValues: optionValues
     });
@@ -1640,17 +1872,19 @@ export function resolveActionControl(
   };
 }
 
-export function buildServiceControls(service: MIoTSpecService, displayNames?: Map<number, string>): PropertyControlDescriptor[] {
+export function buildServiceControls(service: MIoTSpecService, displayNames?: Map<number, string>,
+  model?: string): PropertyControlDescriptor[] {
   const controls: PropertyControlDescriptor[] = [];
   if (isHiddenService(service)) {
     return controls;
   }
   const displayName = displayNames?.get(service.iid);
   for (let i = 0; i < service.properties.length; i++) {
-    if (isDeviceInfoProperty(service.properties[i]) || isNamelessProperty(service.properties[i])) {
+    const prop = service.properties[i];
+    if ((!prop.readable && !prop.writable) || isDeviceInfoProperty(service.properties[i]) || isNamelessProperty(service.properties[i])) {
       continue;
     }
-    controls.push(resolvePropertyControl(service, service.properties[i], displayName));
+    controls.push(resolvePropertyControl(service, service.properties[i], displayName, model));
   }
   return controls;
 }
@@ -1678,20 +1912,17 @@ function resolveControlType(property: MIoTSpecProperty): CapabilityControlType {
   if (property.format === 'bool') {
     return CapabilityControlType.TOGGLE;
   }
-  if (isGenericOnOff(property.description)) {
-    return CapabilityControlType.TOGGLE;
+  if (property.valueRange === null) {
+    return CapabilityControlType.TEXT;
   }
-  if (typeLower.includes('temperature') || property.unit.toLowerCase().includes('celsius') ||
+  if ((property.name.includes('temperature') && !property.name.includes('color-temperature')) || property.unit.toLowerCase().includes('celsius') ||
     property.unit.toLowerCase().includes('fahrenheit')) {
     return CapabilityControlType.TEMPERATURE;
   }
   if (typeLower.includes('volume')) {
     return CapabilityControlType.VOLUME;
   }
-  if (property.valueRange !== null) {
-    return CapabilityControlType.SLIDER;
-  }
-  return CapabilityControlType.TEXT;
+  return CapabilityControlType.SLIDER;
 }
 
 function findProperty(service: MIoTSpecService, piid: number): MIoTSpecProperty | null {
@@ -1739,6 +1970,11 @@ MIOT_TEXT_DICTIONARY['occupancy state'] = '占用状态';
 MIOT_TEXT_DICTIONARY['door state'] = '门状态';
 MIOT_TEXT_DICTIONARY['window state'] = '窗状态';
 MIOT_TEXT_DICTIONARY['contact state'] = '接触状态';
+MIOT_TEXT_DICTIONARY['current position'] = '当前位置';
+MIOT_TEXT_DICTIONARY['no motion duration'] = '无人移动时长';
+MIOT_TEXT_DICTIONARY['water level status'] = '水位状态';
+MIOT_TEXT_DICTIONARY['waterbox status'] = '水箱状态';
+MIOT_TEXT_DICTIONARY['uv state'] = '紫外灯状态';
 MIOT_TEXT_DICTIONARY['open state'] = '打开状态';
 MIOT_TEXT_DICTIONARY['close state'] = '关闭状态';
 MIOT_TEXT_DICTIONARY['tilt angle'] = '倾斜角度';
@@ -2046,6 +2282,7 @@ MIOT_TEXT_DICTIONARY['ssid'] = 'SSID';
 MIOT_TEXT_DICTIONARY['mac address'] = 'MAC 地址';
 MIOT_TEXT_DICTIONARY['ip address'] = 'IP 地址';
 MIOT_TEXT_DICTIONARY['data usage'] = '流量使用';
+MIOT_TEXT_DICTIONARY['connected device number'] = '已连接设备数';
 MIOT_TEXT_DICTIONARY['download speed'] = '下载速度';
 MIOT_TEXT_DICTIONARY['upload speed'] = '上传速度';
 MIOT_TEXT_DICTIONARY['wifi signal'] = 'WiFi 信号';

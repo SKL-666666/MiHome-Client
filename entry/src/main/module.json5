@@ -19,12 +19,21 @@
       },
       {
         "name": "ohos.permission.VIBRATE"
+      },
+      {
+        "name": "ohos.permission.DETECT_GESTURE"
       }
     ],
     "deliveryWithInstall": true,
     "installationFree": false,
     "routerMap": "$profile:route_map",
     "pages": "$profile:main_pages",
+    "metadata": [
+      {
+        "name": "ohos.arkui.UIMaterial.state",
+        "value": "enable"
+      }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
@@ -32,7 +41,7 @@
         "description": "$string:EntryAbility_desc",
         "icon": "$media:ico",
         "label": "$string:EntryAbility_label",
-        "startWindowIcon": "$media:transparent",
+        "startWindowIcon": "$media:ico",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "supportWindowMode": [
@@ -60,8 +69,20 @@
               {
                 "scheme": "xiaomihome",
                 "host": "oauth"
+              },
+              {
+                "scheme": "zhiju"
+              },
+              {
+                "scheme": "mijia"
               }
             ]
+          }
+        ],
+        "metadata": [
+          {
+            "name": "ohos.ability.shortcuts",
+            "resource": "$profile:shortcuts_config"
           }
         ]
       }
@@ -78,6 +99,19 @@
             "resource": "$profile:backup_config"
           }
         ],
+      },
+      {
+        "name": "EntryFormAbility",
+        "srcEntry": "./ets/entryformability/EntryFormAbility.ets",
+        "label": "$string:widget_display_name",
+        "description": "$string:widget_desc",
+        "type": "form",
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
       }
     ]
   }

@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -23,6 +25,7 @@ import { common, Want } from '@kit.AbilityKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { deviceInfo, zlib } from '@kit.BasicServicesKit';
+import { HOME_LAYOUTS, homePhotoName, isHomePhoto, saveHomeWallpaper, wallpaperKey } from '../storage/HomeWallpaperStore';
 import { AppSettingsStore } from '../storage/AppSettingsStore';
 import { JsonCache } from '../storage/JsonCache';
 import { xiaomiDataService } from './XiaomiDataService';
@@ -215,6 +218,10 @@ export class BackupRestoreService {
         skippedCount++;
         continue;
       }
+      // 照片要等资源文件复制成功后再替换，只有配置的备份保留本机照片。
+      if (HOME_LAYOUTS.some(layout => key === wallpaperKey(layout) && isHomePhoto(layout, String(settings[key])))) {
+        continue;
+      }
       BackupRestoreService.writeSetting(key, settings[key]);
     }
     if (finalAutoMultiColumn) {
@@ -303,6 +310,15 @@ export class BackupRestoreService {
     allowed: boolean
   ): void {
     try {
+      for (const layout of HOME_LAYOUTS) {
+        const name = String(pkg.content.settings[wallpaperKey(layout)] ?? '');
+        if (!isHomePhoto(layout, name)) continue;
+        const from = pkg.assetDir + '/' + BACKGROUND_DIR_NAME + '/' + name;
+        if (!fs.accessSync(from) || !fs.statSync(from).isFile()) continue;
+        const target = homePhotoName(layout);
+        fs.copyFileSync(from, context.filesDir + '/' + target);
+        saveHomeWallpaper(context.filesDir, layout, target);
+      }
       if (!allowed || pkg.backgroundFile.length === 0) {
         return;
       }
@@ -352,6 +368,14 @@ export class BackupRestoreService {
 
   private static collectBackgroundAsset(context: common.UIAbilityContext, tmpDir: string): void {
     try {
+      const dir = tmpDir + '/' + BACKGROUND_DIR_NAME;
+      fs.mkdirSync(dir);
+      for (const layout of HOME_LAYOUTS) {
+        const name = AppSettingsStore.getString(wallpaperKey(layout), '');
+        if (!isHomePhoto(layout, name)) continue;
+        const from = context.filesDir + '/' + name;
+        if (fs.accessSync(from) && fs.statSync(from).isFile()) fs.copyFileSync(from, dir + '/' + name);
+      }
       const uri = AppSettingsStore.getString('backgroundImage', '');
       if (uri.length === 0) {
         return;
@@ -364,8 +388,7 @@ export class BackupRestoreService {
       if (fileName.length === 0) {
         return;
       }
-      fs.mkdirSync(`${tmpDir}/${BACKGROUND_DIR_NAME}`);
-      fs.copyFileSync(path, `${tmpDir}/${BACKGROUND_DIR_NAME}/${fileName}`);
+      fs.copyFileSync(path, dir + '/' + fileName);
     } catch (err) {
     }
   }
@@ -395,6 +418,7 @@ export class BackupRestoreService {
       }
       const names = fs.listFileSync(bgDir);
       for (let i = 0; i < names.length; i++) {
+        if (names[i].startsWith('homewall_')) continue;
         const full = `${bgDir}/${names[i]}`;
         if (fs.statSync(full).isFile()) {
           return names[i];

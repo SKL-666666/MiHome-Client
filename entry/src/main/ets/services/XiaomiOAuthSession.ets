@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -80,9 +82,9 @@ export class XiaomiOAuthSession {
       return false;
     }
     try {
-      const parsed = new url.URL(uri);
-      const code = parsed.searchParams.get('code');
-      const state = parsed.searchParams.get('state');
+      const parsed = url.URL.parseURL(uri);
+      const code = parsed.params.get('code');
+      const state = parsed.params.get('state');
       if (code === null || state === null) {
         this.fail(new XiaomiAuthError(XiaomiErrorCode.AUTH_INVALID_PARAMETER, 'missing code or state'));
         return true;

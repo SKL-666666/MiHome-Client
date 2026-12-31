@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <radialGradient id="lt_halo" cx="24" cy="19" r="17" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047" stop-opacity="0.52"/>
+      <stop offset="60%" stop-color="#F59E0B" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lt_bulb" x1="15" y1="8" x2="33" y2="33" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="48%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="lt_base" x1="18" y1="33" x2="30" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8"/>
+      <stop offset="50%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+  </defs>
+  <!-- Ambient warm glow -->
+  <circle cx="24" cy="19" r="17" fill="url(#lt_halo)"/>
+  <!-- Sculpted glass bulb -->
+  <path d="M24 7C16.8 7 11.2 12.6 11.2 19.6C11.2 24.3 13.7 27.6 16.5 30.2C17.6 31.2 18.2 32.5 18.4 33.8H29.6C29.8 32.5 30.4 31.2 31.5 30.2C34.3 27.6 36.8 24.3 36.8 19.6C36.8 12.6 31.2 7 24 7Z" fill="url(#lt_bulb)"/>
+  <!-- Inner filament luminous core -->
+  <path d="M20.5 28V22.5C20.5 20.6 22 19 24 19C26 19 27.5 20.6 27.5 22.5V28" stroke="#FFFBEB" stroke-opacity="0.88" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+  <circle cx="24" cy="18.2" r="3.4" fill="#FFFBEB" fill-opacity="0.5"/>
+  <!-- Screw base -->
+  <rect x="18" y="34.2" width="12" height="3.2" rx="1.6" fill="url(#lt_base)"/>
+  <rect x="19.5" y="38.2" width="9" height="2.8" rx="1.4" fill="#475569"/>
+  <!-- Curved glass specular reflection -->
+  <path d="M16.2 16.8C16.8 13.4 19.4 11.2 22.4 10.6" stroke="#FFFFFF" stroke-opacity="0.82" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+</svg>

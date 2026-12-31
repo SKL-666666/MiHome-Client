@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="ct_left" x1="8" y1="12" x2="21" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="ct_rail" x1="6" y1="9" x2="42" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+  </defs>
+  <!-- Sunlight peek behind curtains -->
+  <rect x="19" y="13" width="10" height="24" rx="2" fill="#FDE68A" fill-opacity="0.55"/>
+  <!-- Left & right draped folds -->
+  <path d="M8.5 13H21.2V38.5C16.2 38.5 11.4 35.8 8.5 31.2V13Z" fill="url(#ct_left)"/>
+  <path d="M13 13V34.5" stroke="#BAE6FD" stroke-opacity="0.4" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M39.5 13H26.8V38.5C31.8 38.5 36.6 35.8 39.5 31.2V13Z" fill="url(#ct_left)"/>
+  <path d="M35 13V34.5" stroke="#BAE6FD" stroke-opacity="0.4" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Sleek metallic track rail -->
+  <rect x="5.5" y="9" width="37" height="4.2" rx="2.1" fill="url(#ct_rail)"/>
+  <circle cx="8" cy="11.1" r="1.2" fill="#CBD5E1"/>
+  <circle cx="40" cy="11.1" r="1.2" fill="#CBD5E1"/>
+</svg>

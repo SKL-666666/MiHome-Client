@@ -16,11 +16,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
 import { common } from '@kit.AbilityKit';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText } from '../utils/DesignTokens';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 import { IconCircleButton } from '../components/IconCircleButton';
 import { AppBackground } from '../components/AppBackground';
 import { FeedbackLogService } from '../services/FeedbackLogService';
@@ -29,7 +41,9 @@ import { BackupRestoreService, BackupRestorePackage } from '../services/BackupRe
 @Entry
 @Component
 struct BackupRestorePage {
+  private scroller: Scroller = new Scroller();
   @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
   @StorageLink('fontMode') fontMode: string = 'system';
   @StorageLink('fontFamilyEn') fontFamilyEn: string = 'system';
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
@@ -42,21 +56,7 @@ struct BackupRestorePage {
   @State busy: boolean = false;
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
 
   private appFontWeight(): number {
@@ -100,7 +100,7 @@ struct BackupRestorePage {
     if (this.busy) {
       return;
     }
-    const context = getContext(this) as common.UIAbilityContext;
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.busy = true;
     this.message = '';
     try {
@@ -122,7 +122,7 @@ struct BackupRestorePage {
     if (this.busy) {
       return;
     }
-    const context = getContext(this) as common.UIAbilityContext;
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     this.busy = true;
     this.message = '';
     try {
@@ -181,17 +181,18 @@ struct BackupRestorePage {
   }
 
   build() {
+    HdsNavigation() {
     Stack({ alignContent: Alignment.TopStart }) {
       AppBackground()
       Column() {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 0 }) {
             Blank().height(56 + this.statusBarHeight)
             Column({ space: 12 }) {
               Text('将当前所有设置与设备信息导出到本地文件，或从备份文件恢复设置。恢复设置后应用会自动重启。')
                 .fontFamily(this.appFontFamily('将当前所有设置与设备信息导出到本地文件，或从备份文件恢复设置。恢复设置后应用会自动重启。'))
                 .fontWeight(this.appFontWeight())
-                .fontSize(13)
+                .fontSize(14)
                 .fontColor(HwColor.textSecondary)
                 .width('100%')
 
@@ -200,8 +201,8 @@ struct BackupRestorePage {
                   Text('导出配置文件')
                     .fontFamily(this.appFontFamily('导出配置文件'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
-                    .fontColor(Color.White)
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
                   Text('将设置打包为压缩包导出，可选择包含背景与字体')
                     .fontFamily(this.appFontFamily('将设置打包为压缩包导出，可选择包含背景与字体'))
                     .fontWeight(this.appFontWeight())
@@ -217,8 +218,13 @@ struct BackupRestorePage {
               .width('100%')
               .padding(HwSpace.lg)
               .borderRadius(HwRadius.card)
-              .backgroundColor(MijiaOverviewCard)
-              .border({ width: 1, color: '#24FFFFFF' })
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
               .clip(true)
               .onClick(() => {
                 this.exportConfig();
@@ -229,8 +235,8 @@ struct BackupRestorePage {
                   Text('恢复配置文件')
                     .fontFamily(this.appFontFamily('恢复配置文件'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
-                    .fontColor(Color.White)
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
                   Text('从压缩包或配置文件恢复设置与资源，设备信息不符时会提示确认')
                     .fontFamily(this.appFontFamily('从压缩包或配置文件恢复设置与资源，设备信息不符时会提示确认'))
                     .fontWeight(this.appFontWeight())
@@ -246,8 +252,13 @@ struct BackupRestorePage {
               .width('100%')
               .padding(HwSpace.lg)
               .borderRadius(HwRadius.card)
-              .backgroundColor(MijiaOverviewCard)
-              .border({ width: 1, color: '#24FFFFFF' })
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
               .clip(true)
               .onClick(() => {
                 this.restoreConfig();
@@ -257,7 +268,7 @@ struct BackupRestorePage {
                 Text('正在处理，请稍候…')
                   .fontFamily(this.appFontFamily('正在处理，请稍候…'))
                   .fontWeight(this.appFontWeight())
-                  .fontSize(13)
+                  .fontSize(14)
                   .fontColor(HwColor.textSecondary)
                   .width('100%')
                   .padding(HwSpace.md)
@@ -267,7 +278,7 @@ struct BackupRestorePage {
                 Text(this.message)
                   .fontFamily(this.appFontFamily(this.message))
                   .fontWeight(this.appFontWeight())
-                  .fontSize(13)
+                  .fontSize(14)
                   .fontColor(this.messageColor())
                   .width('100%')
                   .padding({ left: 4, right: 4 })
@@ -288,33 +299,6 @@ struct BackupRestorePage {
       .height('100%')
       .backgroundColor(Color.Transparent)
 
-      Row() {
-        IconCircleButton({
-          symbol: $r('sys.symbol.chevron_left'),
-          buttonSize: 40,
-          iconSize: 20,
-          tint: '#FFFFFF',
-          onAction: () => {
-            this.getUIContext().getRouter().back();
-          }
-        })
-        Text('备份与恢复')
-          .fontFamily(this.appFontFamily('备份与恢复'))
-          .fontWeight(this.appFontWeight())
-          .margin({ left: HwSpace.md })
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Blank()
-      }
-      .width('100%')
-      .height(56 + this.statusBarHeight)
-      .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
     }
     .width('100%')
     .height('100%')
@@ -323,5 +307,26 @@ struct BackupRestorePage {
     .keyboardShortcut(FunctionKey.ESC, [], () => {
       this.getUIContext().getRouter().back();
     })
+    }
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '备份与恢复' },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
+      }
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
   }
 }

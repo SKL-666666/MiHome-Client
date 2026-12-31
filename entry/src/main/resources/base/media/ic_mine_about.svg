@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+  <defs>
+    <linearGradient id="mab" x1="4" y1="4" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/><stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <circle cx="14" cy="14" r="10" fill="url(#mab)"/>
+  <circle cx="14" cy="9.6" r="1.45" fill="#FFFFFF"/>
+  <rect x="12.65" y="12.6" width="2.7" height="6.8" rx="1.35" fill="#FFFFFF"/>
+</svg>

@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -27,11 +29,13 @@ export interface XiaomiHttpResponse {
   status: number;
   body: string;
   headers: Record<string, string>;
+  cookies: string;
 }
 
 export interface XiaomiHttpRequestOptions {
   headers?: Record<string, string>;
   timeoutMs?: number;
+  maxRedirects?: number;
 }
 
 export class XiaomiHttpClient {
@@ -66,15 +70,8 @@ export class XiaomiHttpClient {
     form?: string
   ): Promise<XiaomiHttpResponse> {
     const request = http.createHttp();
-    const safeUrl = FeedbackLogService.redactText(url);
-    let requestBodyText = '';
-    if (form !== undefined) {
-      requestBodyText = form;
-    } else if (body !== undefined) {
-      requestBodyText = JSON.stringify(body);
-    }
-    FeedbackLogService.recordOperation('HTTP',
-      `请求开始 ${method} ${safeUrl}${requestBodyText.length > 0 ? ` body=${requestBodyText}` : ''}`);
+    const safeUrl = url.split('?')[0];
+    FeedbackLogService.recordOperation('HTTP', `请求开始 ${method} ${safeUrl}`);
     try {
       const requestOptions: http.HttpRequestOptions = {
         method: method === 'POST' ? http.RequestMethod.POST : http.RequestMethod.GET,
@@ -83,6 +80,9 @@ export class XiaomiHttpClient {
         expectDataType: http.HttpDataType.STRING,
         usingCache: false
       };
+      if (options?.maxRedirects !== undefined) {
+        requestOptions.maxRedirects = options.maxRedirects;
+      }
       if (options?.headers !== undefined) {
         requestOptions.header = options.headers;
       }
@@ -96,7 +96,7 @@ export class XiaomiHttpClient {
         ? response.result as string
         : JSON.stringify(response.result);
       FeedbackLogService.recordOperation('HTTP',
-        `请求完成 ${method} ${safeUrl} status=${Number(response.responseCode)} body=${FeedbackLogService.redactText(result)}`);
+        `请求完成 ${method} ${safeUrl} status=${Number(response.responseCode)}`);
       const headers: Record<string, string> = {};
       const rawHeader = response.header as Object;
       if (rawHeader !== undefined && rawHeader !== null) {
@@ -110,7 +110,8 @@ export class XiaomiHttpClient {
       return {
         status: Number(response.responseCode),
         body: result,
-        headers: headers
+        headers: headers,
+        cookies: typeof response.cookies === 'string' ? response.cookies : ''
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

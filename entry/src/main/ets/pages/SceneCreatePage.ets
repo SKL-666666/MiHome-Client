@@ -6,13 +6,27 @@
  *
  * Copyright (C) 2026 鸿米家（miha）项目开发者
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { router } from '@kit.ArkUI';
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
+import { gradientBlurStyle } from '../utils/NavTitleBar';
 import { common } from '@kit.AbilityKit';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
 import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardText, MijiaOverviewCardValue, MijiaSheetBackground } from '../utils/DesignTokens';
+import {
+  cardBlurStyle,
+  cardGlassBorderColor,
+  cardGlassBorderWidth,
+  cardMaterialModifier,
+  immersiveSheetOptions,
+  sheetSurfaceGradient,
+  surfaceCardBackground
+} from '../utils/SystemMaterial';
 import { IconCircleButton } from '../components/IconCircleButton';
+import { SheetTitleBar } from '../components/SheetTitleBar';
 import { AppBackground } from '../components/AppBackground';
 import { xiaomiDataService } from '../services/XiaomiDataService';
 import { XiaomiDevice, XiaomiHome, LocalScene, LocalSceneAction, ALL_HOMES_ID } from '../models/XiaomiHomeModels';
@@ -32,12 +46,16 @@ interface PickerValueState {
 @Entry
 @Component
 struct SceneCreatePage {
+  private scroller: Scroller = new Scroller();
   @StorageLink('fontMode') fontMode: string = 'system';
   @StorageLink('fontFamilyEn') fontFamilyEn: string = 'system';
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
   @StorageLink('fontWeightMode') fontWeightMode: string = 'system';
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
   @StorageProp('statusBarHeight') statusBarHeight: number = 0;
+  @StorageProp('isDarkMode') isDarkMode: boolean = false;
+  @StorageLink('glassCardEnabled') glassCardEnabled: boolean = true;
+  @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
   @StorageProp('navigationBarHeight') navigationBarHeight: number = 0;
   @StorageLink('selectedHomeId') selectedHomeId: string = '';
 
@@ -54,36 +72,22 @@ struct SceneCreatePage {
   private roomNames: Map<string, string> = new Map();
   private roomNamesByDid: Map<string, string> = new Map();
   @State showDeviceSheet: boolean = false;
+  @State sheetScrollBodyHeight: number = 200;
 
   @State pickerDevice: XiaomiDevice | undefined = undefined;
   @State pickerControls: PropertyControlDescriptor[] = [];
   @State pickerValues: PickerValueState[] = [];
   @State pickerLoading: boolean = false;
   @State pickerError: string = '';
-  @State pickerSaving: boolean = false;
-
-  private controller: DeviceController | null = null;
+  @State selectedKeys: string[] = [];
+  private pickerRequest: number = 0;
 
   aboutToAppear(): void {
     this.loadDevices();
   }
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
 
   private appFontWeight(): number {
@@ -96,10 +100,12 @@ struct SceneCreatePage {
     }
     this.devicesLoading = true;
     try {
+      let map: Record<string, XiaomiDevice>;
       // 云端房间表：roomId → 房间名 + did → 房间名（设备列表接口不带可靠房间信息）
       try {
-        const context = getContext(this) as common.UIAbilityContext;
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
         const snapshot = await xiaomiDataService.getHomeSnapshot(context, false);
+        map = JSON.parse(snapshot.devicesJson) as Record<string, XiaomiDevice>;
         const homes = JSON.parse(snapshot.homesJson) as XiaomiHome[];
         for (let h = 0; h < homes.length; h++) {
           const rooms = homes[h].roomList;
@@ -112,9 +118,8 @@ struct SceneCreatePage {
           }
         }
       } catch (err) {
-        // 房间表获取失败时退回 device.roomName
+        map = await xiaomiDataService.getDevices();
       }
-      const map = await xiaomiDataService.getDevices();
       const keys = Object.keys(map);
       const list: XiaomiDevice[] = [];
       for (let i = 0; i < keys.length; i++) {
@@ -137,17 +142,17 @@ struct SceneCreatePage {
       });
       this.devices = DeviceRemovalStore.filter(list);
     } catch (err) {
-      this.message = err instanceof Error ? err.message : '加载设备失败';
+      this.message = '加载设备失败，请检查网络后重试';
     } finally {
       this.devicesLoading = false;
     }
   }
 
-  buildControls(spec: MIoTSpecInstance): PropertyControlDescriptor[] {
+  buildControls(spec: MIoTSpecInstance, model: string): PropertyControlDescriptor[] {
     const result: PropertyControlDescriptor[] = [];
     const displayNames = resolveServiceDisplayNames(spec.services);
     for (let i = 0; i < spec.services.length; i++) {
-      const controls = buildServiceControls(spec.services[i], displayNames);
+      const controls = buildServiceControls(spec.services[i], displayNames, model);
       for (let j = 0; j < controls.length; j++) {
         if (controls[j].writable && controls[j].type !== CapabilityControlType.READOUT) {
           result.push(controls[j]);
@@ -158,28 +163,36 @@ struct SceneCreatePage {
   }
 
   async pickDevice(device: XiaomiDevice): Promise<void> {
+    const request = ++this.pickerRequest;
+    this.selectedKeys = [];
     this.pickerDevice = device;
     this.pickerLoading = true;
     this.pickerError = '';
     this.pickerControls = [];
     this.pickerValues = [];
     try {
-      const spec = await xiaomiDataService.getDeviceSpecForDevice(device);
-      const controls = this.buildControls(spec);
-      this.pickerControls = controls;
-      this.controller = await xiaomiDataService.getDeviceController();
-      await this.prefillPickerValues(device.did, controls);
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const spec = await xiaomiDataService.getDeviceSpecForDeviceCached(device, context);
+      const controls = this.buildControls(spec, device.model);
+      const controller = await xiaomiDataService.getDeviceController(device);
+      const values = await this.prefillPickerValues(controller, device.did, controls);
+      if (request === this.pickerRequest && this.pickerDevice?.did === device.did) {
+        this.pickerControls = controls;
+        this.pickerValues = values;
+      }
     } catch (err) {
-      this.pickerError = err instanceof Error ? err.message : '加载设备控制失败';
+      if (request === this.pickerRequest) {
+        this.pickerError = '未能加载设备功能，请返回重试';
+      }
     } finally {
-      this.pickerLoading = false;
+      if (request === this.pickerRequest) {
+        this.pickerLoading = false;
+      }
     }
   }
 
-  async prefillPickerValues(did: string, controls: PropertyControlDescriptor[]): Promise<void> {
-    if (this.controller === null) {
-      return;
-    }
+  async prefillPickerValues(controller: DeviceController, did: string,
+    controls: PropertyControlDescriptor[]): Promise<PickerValueState[]> {
     const params: DevicePropertyParam[] = [];
     for (let i = 0; i < controls.length; i++) {
       if (controls[i].readable) {
@@ -189,7 +202,7 @@ struct SceneCreatePage {
     let results: DevicePropertyResult[] = [];
     if (params.length > 0) {
       try {
-        results = await this.controller.getProperties(did, params);
+        results = await controller.getProperties(did, params);
       } catch (err) {
         results = [];
       }
@@ -205,7 +218,7 @@ struct SceneCreatePage {
         value: valueMap.get(`${controls[i].siid}.${controls[i].piid}`)
       });
     }
-    this.pickerValues = states;
+    return states;
   }
 
   pickerValueOf(control: PropertyControlDescriptor): Object | undefined {
@@ -220,6 +233,9 @@ struct SceneCreatePage {
 
   updatePickerValue(control: PropertyControlDescriptor, value: Object): void {
     const key = `${control.siid}.${control.piid}`;
+    if (!this.selectedKeys.includes(key)) {
+      this.selectedKeys = this.selectedKeys.concat([key]);
+    }
     const next: PickerValueState[] = [];
     let found = false;
     for (let i = 0; i < this.pickerValues.length; i++) {
@@ -257,7 +273,7 @@ struct SceneCreatePage {
   }
 
   confirmAddActions(): void {
-    if (this.pickerDevice === undefined) {
+    if (this.pickerDevice === undefined || !this.selectedKeys.length) {
       return;
     }
     const device = this.pickerDevice;
@@ -266,7 +282,7 @@ struct SceneCreatePage {
     for (let i = 0; i < this.pickerControls.length; i++) {
       const control = this.pickerControls[i];
       const value = this.pickerValueOf(control);
-      if (value === undefined) {
+      if (value === undefined || value === null || !this.selectedKeys.includes(`${control.siid}.${control.piid}`)) {
         continue;
       }
       next.push({
@@ -280,14 +296,15 @@ struct SceneCreatePage {
       });
       added++;
     }
+    if (added === 0) {
+      return;
+    }
     this.actions = next;
+    this.message = '';
     this.pickerDevice = undefined;
     this.pickerControls = [];
     this.pickerValues = [];
     this.showDeviceSheet = false;
-    if (added === 0) {
-      this.message = '请调整至少一个动作后确认';
-    }
   }
 
   removeAction(index: number): void {
@@ -338,39 +355,37 @@ struct SceneCreatePage {
     const list = LocalSceneStore.load();
     list.push(scene);
     LocalSceneStore.save(list);
-    this.getUIContext().getPromptAction().showToast({ message: `已创建「${name}」` });
-    router.back();
+    try {
+      this.getUIContext().getPromptAction().showToast({ message: `已创建「${name}」` });
+    } catch (_err) {
+    }
+    this.getUIContext().getRouter().back();
+  }
+
+  sheetScrollHeight(maxHeight: number): number {
+    return Math.min(Math.max(this.sheetScrollBodyHeight, 80), maxHeight);
+  }
+
+  trackSheetBodyHeight(area: Area): void {
+    const height = area.height;
+    if (typeof height === 'number' && height > 0 &&
+      Math.abs(height - this.sheetScrollBodyHeight) >= 0.5) {
+      this.sheetScrollBodyHeight = height;
+    }
   }
 
   @Builder
   devicePickerSheet() {
     Column({ space: 0 }) {
-      Row({ space: 12 }) {
-        Text(this.pickerDevice === undefined ? '选择设备' : this.pickerDevice.name)
-          .fontFamily(this.appFontFamily(this.pickerDevice === undefined ? '选择设备' : this.pickerDevice.name))
-          .fontWeight(this.appFontWeight())
-          .fontSize(16)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(HwColor.textPrimary)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
-        IconCircleButton({
-          symbol: $r('sys.symbol.xmark'),
-          buttonSize: 36,
-          iconSize: 18,
-          onAction: () => {
-            this.showDeviceSheet = false;
-            this.pickerDevice = undefined;
-            this.pickerControls = [];
-            this.pickerValues = [];
-          }
-        })
-      }
-      .width('100%')
-      .height(56)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: HwSpace.lg, right: HwSpace.lg })
+      SheetTitleBar({
+        title: this.pickerDevice === undefined ? '选择设备' : this.pickerDevice.name,
+        onClose: () => {
+          this.showDeviceSheet = false;
+          this.pickerDevice = undefined;
+          this.pickerControls = [];
+          this.pickerValues = [];
+        }
+      })
 
       if (this.pickerDevice === undefined) {
         this.deviceListContent()
@@ -379,8 +394,7 @@ struct SceneCreatePage {
       }
     }
     .width('100%')
-    .height('100%')
-    .backgroundColor(MijiaSheetBackground)
+    .linearGradient(sheetSurfaceGradient(this.isDarkMode))
   }
 
   /** 设备位置：家庭 · 房间（房间名优先按 did 从云端房间归属反查） */
@@ -423,7 +437,7 @@ struct SceneCreatePage {
           Text('暂无在线设备')
             .fontFamily(this.appFontFamily('暂无在线设备'))
             .fontWeight(this.appFontWeight())
-            .fontSize(15)
+            .fontSize(16)
             .fontColor(HwColor.textPrimary)
           Text('请先返回首页确认设备已加载')
             .fontFamily(this.appFontFamily('请先返回首页确认设备已加载'))
@@ -442,8 +456,8 @@ struct SceneCreatePage {
                   Text(device.name)
                     .fontFamily(this.appFontFamily(device.name))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
-                    .fontColor(Color.White)
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
                     .maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text(this.deviceLocationText(device))
@@ -463,8 +477,13 @@ struct SceneCreatePage {
               .width('100%')
               .padding(HwSpace.md)
               .borderRadius(HwRadius.control)
-              .backgroundColor(MijiaOverviewCard)
-              .border({ width: 1, color: '#24FFFFFF' })
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
               .clip(true)
               .onClick(() => {
                 this.pickDevice(device);
@@ -474,14 +493,18 @@ struct SceneCreatePage {
           .width('100%')
           .padding({ left: HwSpace.lg, right: HwSpace.lg, bottom: 24 })
           .margin({ top: 12 })
+          .onAreaChange((_oldArea: Area, newArea: Area) => {
+            this.trackSheetBodyHeight(newArea);
+          })
         }
         .width('100%')
-        .layoutWeight(1)
+        .height(this.sheetScrollHeight(500))
+        .align(Alignment.Top)
         .scrollBar(BarState.Off)
       }
     }
     .width('100%')
-    .layoutWeight(1)
+    .constraintSize({ maxHeight: 560 })
   }
 
   @Builder
@@ -533,8 +556,8 @@ struct SceneCreatePage {
       } else {
         Scroll() {
           Column({ space: 10 }) {
-            Text('调整动作后点击下方「添加这些动作」')
-              .fontFamily(this.appFontFamily('调整动作后点击下方「添加这些动作」'))
+            Text('只添加勾选的动作。调整数值会自动勾选。')
+              .fontFamily(this.appFontFamily('只添加勾选的动作。调整数值会自动勾选。'))
               .fontWeight(this.appFontWeight())
               .fontSize(12)
               .fontColor(HwColor.textSecondary)
@@ -544,6 +567,16 @@ struct SceneCreatePage {
               PropertyControl({
                 control: control,
                 value: this.pickerValueOf(control),
+                sceneSelected: this.selectedKeys.includes(`${control.siid}.${control.piid}`),
+                onSelectionChanged: (selected: boolean) => {
+                  const key = `${control.siid}.${control.piid}`;
+                  const value = this.pickerValueOf(control);
+                  if (selected && value !== undefined && value !== null) {
+                    this.updatePickerValue(control, value);
+                  } else {
+                    this.selectedKeys = this.selectedKeys.filter((item: string): boolean => item !== key);
+                  }
+                },
                 onChanged: (value: Object) => {
                   this.updatePickerValue(control, value);
                 }
@@ -555,9 +588,13 @@ struct SceneCreatePage {
           .width('100%')
           .padding({ left: HwSpace.lg, right: HwSpace.lg, bottom: 12 })
           .margin({ top: 12 })
+          .onAreaChange((_oldArea: Area, newArea: Area) => {
+            this.trackSheetBodyHeight(newArea);
+          })
         }
         .width('100%')
-        .layoutWeight(1)
+        .height(this.sheetScrollHeight(440))
+        .align(Alignment.Top)
         .scrollBar(BarState.Off)
 
         // 确认按钮固定在底部，避免控件过多时被滚动内容挤出屏幕
@@ -565,7 +602,7 @@ struct SceneCreatePage {
           Button('返回设备列表')
             .buttonStyle(ButtonStyleMode.NORMAL)
             .height(44)
-            .fontSize(15)
+            .fontSize(16)
             .fontColor(HwColor.primary)
             .layoutWeight(1)
             .onClick(() => {
@@ -573,10 +610,11 @@ struct SceneCreatePage {
               this.pickerControls = [];
               this.pickerValues = [];
             })
-          Button('添加这些动作')
+          Button(this.selectedKeys.length ? `添加 ${this.selectedKeys.length} 个动作` : '请选择动作')
+            .enabled(this.selectedKeys.length > 0)
             .width('55%')
             .height(44)
-            .fontSize(15)
+            .fontSize(16)
             .fontWeight(FontWeight.Medium)
             .backgroundColor(HwColor.primary)
             .fontColor(Color.White)
@@ -597,7 +635,7 @@ struct SceneCreatePage {
       }
     }
     .width('100%')
-    .layoutWeight(1)
+    .constraintSize({ maxHeight: 560 })
   }
 
   @Builder
@@ -607,8 +645,8 @@ struct SceneCreatePage {
         Text(action.deviceName)
           .fontFamily(this.appFontFamily(action.deviceName))
           .fontWeight(this.appFontWeight())
-          .fontSize(15)
-          .fontColor(Color.White)
+          .fontSize(16)
+          .fontColor(HwColor.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
         Text(`${action.label} = ${action.valueText !== undefined ? action.valueText : String(action.value)}`)
@@ -634,16 +672,22 @@ struct SceneCreatePage {
     .width('100%')
     .padding(HwSpace.md)
     .borderRadius(HwRadius.control)
-    .backgroundColor(MijiaOverviewCard)
-    .border({ width: 1, color: '#24FFFFFF' })
+    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
     .clip(true)
   }
 
   build() {
+    HdsNavigation() {
     Stack({ alignContent: Alignment.TopStart }) {
       AppBackground()
       Column() {
-        Scroll() {
+        Scroll(this.scroller) {
           Column({ space: 12 }) {
             Blank().height(56 + this.statusBarHeight)
 
@@ -651,7 +695,7 @@ struct SceneCreatePage {
               Text(this.message)
                 .fontFamily(this.appFontFamily(this.message))
                 .fontWeight(this.appFontWeight())
-                .fontSize(13)
+                .fontSize(14)
                 .fontColor(HwColor.danger)
                 .width('100%')
                 .padding({ left: 4, right: 4 })
@@ -667,11 +711,11 @@ struct SceneCreatePage {
               TextInput({ text: this.sceneName, placeholder: '例如：回家模式' })
                 .fontFamily(this.appFontFamily('例如：回家模式'))
                 .fontWeight(this.appFontWeight())
-                .fontColor(Color.White)
+                .fontColor(HwColor.textPrimary)
                 .placeholderColor(MijiaOverviewCardText)
                 .backgroundColor(Color.Transparent)
                 .caretColor(MijiaOverviewCardValue)
-                .fontSize(15)
+                .fontSize(16)
                 .height(44)
                 .width('100%')
                 .onChange((value: string) => {
@@ -681,48 +725,50 @@ struct SceneCreatePage {
             .width('100%')
             .padding(HwSpace.lg)
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
 
             Row({ space: 12 }) {
-              SymbolGlyph($r('sys.symbol.plus'))
-                .fontSize(18)
-                .fontColor([MijiaOverviewCardValue])
+              SymbolGlyph($r('sys.symbol.plus_circle_fill')).fontSize(20).fontColor([HwColor.primary])
               Text('添加设备动作')
                 .fontFamily(this.appFontFamily('添加设备动作'))
                 .fontWeight(this.appFontWeight())
-                .fontSize(15)
-                .fontColor(Color.White)
+                .fontSize(16)
+                .fontColor(HwColor.textPrimary)
                 .layoutWeight(1)
             }
             .width('100%')
             .padding(HwSpace.lg)
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
             .onClick(() => {
               this.showDeviceSheet = true;
             })
-            .bindSheet($$this.showDeviceSheet, this.devicePickerSheet(), {
-              height: SheetSize.LARGE,
-              dragBar: true,
-            backgroundColor: MijiaSheetBackground,
-              showClose: false
-            })
+            .bindSheet($$this.showDeviceSheet, this.devicePickerSheet(),
+              immersiveSheetOptions(SheetSize.FIT_CONTENT))
 
             Column({ space: 12 }) {
               Row({ space: 12 }) {
-                SymbolGlyph($r('sys.symbol.moon_fill'))
-                  .fontSize(18)
-                  .fontColor([MijiaOverviewCardValue])
+                SymbolGlyph($r('sys.symbol.clock')).fontSize(20).fontColor([HwColor.primary])
                 Column({ space: 2 }) {
                   Text('定时执行')
                     .fontFamily(this.appFontFamily('定时执行'))
                     .fontWeight(this.appFontWeight())
-                    .fontSize(15)
-                    .fontColor(Color.White)
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
                   Text('到达设定时刻后自动执行本智能')
                     .fontFamily(this.appFontFamily('到达设定时刻后自动执行本智能'))
                     .fontWeight(this.appFontWeight())
@@ -749,9 +795,9 @@ struct SceneCreatePage {
                   .width('100%')
                 TimePicker({ selected: this.timerSelected })
                   .useMilitaryTime(true)
-                  .disappearTextStyle({ color: '#66FFFFFF', font: { size: 13 } })
-                  .textStyle({ color: '#CCFFFFFF', font: { size: 15 } })
-                  .selectedTextStyle({ color: Color.White, font: { size: 19, weight: FontWeight.Medium } })
+                  .disappearTextStyle({ color: HwColor.textSecondary, font: { size: 13 } })
+                  .textStyle({ color: HwColor.textSecondary, font: { size: 15 } })
+                  .selectedTextStyle({ color: HwColor.textPrimary, font: { size: 19, weight: FontWeight.Medium } })
                   .height(120)
                   .width('100%')
                   .onChange((value: TimePickerResult) => {
@@ -787,15 +833,20 @@ struct SceneCreatePage {
             .width('100%')
             .padding(HwSpace.lg)
             .borderRadius(HwRadius.card)
-            .backgroundColor(MijiaOverviewCard)
-            .border({ width: 1, color: '#24FFFFFF' })
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
 
             if (this.actions.length > 0) {
               Text(`动作（${this.actions.length}）`)
                 .fontFamily(this.appFontFamily(`动作（${this.actions.length}）`))
                 .fontWeight(this.appFontWeight())
-                .fontSize(13)
+                .fontSize(14)
                 .fontColor(MijiaOverviewCardText)
                 .width('100%')
                 .padding({ left: 4, right: 4 })
@@ -834,37 +885,31 @@ struct SceneCreatePage {
       .height('100%')
       .backgroundColor(Color.Transparent)
 
-      Row() {
-        IconCircleButton({
-          symbol: $r('sys.symbol.chevron_left'),
-          buttonSize: 40,
-          iconSize: 20,
-          tint: '#FFFFFF',
-          onAction: () => {
-            router.back();
-          }
-        })
-        Text('创建智能')
-          .fontFamily(this.appFontFamily('创建智能'))
-          .fontWeight(this.appFontWeight())
-          .margin({ left: HwSpace.md })
-          .fontSize(20)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(Color.White)
-        Blank()
-      }
-      .width('100%')
-      .height(56 + this.statusBarHeight)
-      .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
     }
     .width('100%')
     .height('100%')
     .backgroundColor(HwColor.background)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+    }
+    .titleBar({
+      avoidLayoutSafeArea: true,
+      style: gradientBlurStyle(this.isDarkMode),
+      content: {
+        title: { mainTitle: '创建智能' },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
+      }
+    })
+    .titleMode(HdsNavigationTitleMode.MINI)
+    .hideBackButton(false)
+    .bindToScrollable([this.scroller])
+    .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
   }
 }

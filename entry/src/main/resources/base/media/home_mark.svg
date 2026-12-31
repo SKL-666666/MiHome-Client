@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="20" y1="12" x2="236" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3CC8FF"/>
+      <stop offset="48%" stop-color="#1378FF"/>
+      <stop offset="100%" stop-color="#0B46C8"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="72" cy="48" r="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.48"/>
+      <stop offset="55%" stop-color="#80DCFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0B46C8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glassHouse" x1="128" y1="62" x2="128" y2="202" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#DCEEFF" stop-opacity="0.86"/>
+    </linearGradient>
+    <linearGradient id="hearthGlow" x1="128" y1="126" x2="128" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE08A"/>
+      <stop offset="55%" stop-color="#FFAC38"/>
+      <stop offset="100%" stop-color="#FF7D29"/>
+    </linearGradient>
+    <radialGradient id="ambientWarm" cx="128" cy="156" r="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD66B" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#FF9A2E" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="url(#sky)"/>
+  <rect width="256" height="256" rx="60" fill="url(#topGlow)"/>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="none" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="3"/>
+  <circle cx="128" cy="154" r="66" fill="url(#ambientWarm)"/>
+  <!-- Smart signal arc above roof -->
+  <path d="M106 58C118 48 138 48 150 58" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="7" stroke-linecap="round"/>
+  <!-- Sculpted glass house silhouette -->
+  <path d="M128 66C132 66 136 67.6 139.2 70.4L198 121.6C203.8 126.6 200.2 136 192.6 136H184V186C184 195.9 175.9 204 166 204H90C80.1 204 72 195.9 72 186V136H63.4C55.8 136 52.2 126.6 58 121.6L116.8 70.4C120 67.6 124 66 128 66Z" fill="url(#glassHouse)"/>
+  <!-- Warm luminous smart-home portal -->
+  <rect x="108" y="130" width="40" height="58" rx="20" fill="url(#hearthGlow)"/>
+  <circle cx="128" cy="152" r="9" fill="#FFFDF5" fill-opacity="0.92"/>
+  <path d="M114 176C118 169 138 169 142 176" fill="none" stroke="#FFFDF5" stroke-opacity="0.65" stroke-width="4" stroke-linecap="round"/>
+</svg>

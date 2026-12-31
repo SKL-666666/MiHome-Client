@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="lk_body" x1="11" y1="19" x2="37" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="55%" stop-color="#4338CA"/>
+      <stop offset="100%" stop-color="#1E1B4B"/>
+    </linearGradient>
+    <linearGradient id="lk_arch" x1="16" y1="7" x2="32" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A5B4FC"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <!-- Brushed steel shackle -->
+  <path d="M16.5 21V15.5C16.5 11.4 19.9 8 24 8C28.1 8 31.5 11.4 31.5 15.5V21" stroke="url(#lk_arch)" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+  <!-- Chamfered lock housing -->
+  <rect x="10.5" y="19.5" width="27" height="21.5" rx="7" fill="url(#lk_body)"/>
+  <!-- Subtle glass inner rim -->
+  <rect x="12" y="21" width="24" height="18.5" rx="5.5" fill="none" stroke="#C7D2FE" stroke-opacity="0.28" stroke-width="1"/>
+  <!-- Illuminated keyhole / biometric core -->
+  <circle cx="24" cy="28.5" r="3" fill="#E0E7FF"/>
+  <rect x="22.6" y="30" width="2.8" height="5" rx="1.4" fill="#E0E7FF"/>
+</svg>

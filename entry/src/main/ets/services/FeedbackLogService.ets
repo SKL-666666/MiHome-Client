@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -159,7 +161,7 @@ export class FeedbackLogService {
         content += sessionContent;
       }
       content += footer;
-      return content;
+      return FeedbackLogService.redactText(content);
     } catch (err) {
       return '';
     }
@@ -231,6 +233,17 @@ export class FeedbackLogService {
   /** 对可能包含敏感信息的文本做脱敏处理。 */
   static redactText(text: string): string {
     return text
+      .replace(/(\[HTTP\][^\n]*?) body=.*/g, '$1')
+      .replace(/(?:did=%\{public\}s|load info spec failed for %\{public\}s).*$/gm, 'did=***')
+      .replace(/\b(?:blt|lumi|miot)\.[a-z0-9_-]{8,}\b/gi, '***')
+      .replace(/(首页设备列表: 共 \d+ 台)，.*/g, '$1')
+      .replace(/(点击设备|隐藏设备|恢复设备) [^\n]*?\([^()\n]+\)/g, '$1 ***')
+      .replace(/(\b(?:did|uid|user_?id|cuserid|device_?id|home_?id|room_?id|owner_?id|account|mac|bssid|ssid|localip|serialnumber|phone|email)\b["']?\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|[^,;&\s}\]]+)/gi, '$1***')
+      .replace(/(?:zhiju|mijia):\/\/[^\s]+/gi, '米居 指令***')
+      .replace(/\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b/gi, '***')
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '***')
+      .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, '***')
+      .replace(/\b\d{8,}\b/g, '***')
       .replace(/access_token=[^&\s]+/gi, 'access_token=***')
       .replace(/refresh_token=[^&\s]+/gi, 'refresh_token=***')
       .replace(/token=[^&\s]+/gi, 'token=***')
@@ -325,7 +338,7 @@ export class FeedbackLogService {
     } catch (err) {
     }
     const lines: string[] = [];
-    lines.push('================ 鸿米家完整日志 ================');
+    lines.push('================ 米居 完整日志 ================');
     lines.push(`版本: ${versionName} (${versionCode})`);
     lines.push(`设备: ${deviceInfo.manufacture} ${deviceInfo.marketName} ${deviceInfo.hardwareModel}`);
     lines.push(`系统: ${deviceInfo.osFullName}`);

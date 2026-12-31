@@ -16,15 +16,20 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { router, display } from '@kit.ArkUI';
+import { userMessage } from '../models/XiaomiErrors';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
+import { display } from '@kit.ArkUI';
 import { common } from '@kit.AbilityKit';
 import { image } from '@kit.ImageKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { HwColor } from '../utils/DesignTokens';
 import { IconCircleButton } from '../components/IconCircleButton';
+import { HOME_LAYOUTS, homePhotoName, homePhotoScale, saveHomeWallpaper } from '../storage/HomeWallpaperStore';
 import { AppSettingsStore } from '../storage/AppSettingsStore';
 import { FeedbackLogService } from '../services/FeedbackLogService';
 
@@ -38,21 +43,7 @@ struct BackgroundCropPage {
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
   @StorageLink('fontWeightMode') fontWeightMode: string = 'system';
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
@@ -61,6 +52,8 @@ struct BackgroundCropPage {
     return this.fontWeightMode === 'custom' ? this.fontWeightValue : 400;
   }
   @StorageProp('statusBarHeight') statusBarHeight: number = 0;
+  @StorageProp('screenWidthVp') screenWidthVp: number = 0;
+  private layout: string = '';
   @State sourceUri: string = '';
   @State errorMessage: string = '';
   @State saving: boolean = false;
@@ -86,13 +79,37 @@ struct BackgroundCropPage {
 
   aboutToAppear(): void {
     FeedbackLogService.setCurrentPage('背景裁剪页');
-    const params = router.getParams() as Record<string, Object>;
-    this.sourceUri = String(params['sourceUri'] ?? '');
-    const screen = display.getDefaultDisplaySync();
-    if (screen.width > 0 && screen.height > 0) {
-      this.cropAspectRatio = screen.width / screen.height;
+    const params = this.getUIContext().getRouter().getParams() as Record<string, Object> | undefined;
+    const target = String(params?.['layout'] ?? '');
+    this.layout = HOME_LAYOUTS.includes(target) ? target : '';
+    this.sourceUri = params !== undefined ? String(params['sourceUri'] ?? '') : '';
+    try {
+      const screen = display.getDefaultDisplaySync();
+      if (screen.width > 0 && screen.height > 0) {
+        this.cropAspectRatio = screen.width / screen.height;
+      }
+    } catch (_err) {
+    }
+    if (this.layout === 'rooms') {
+      this.cropAspectRatio = this.screenWidthVp > 0 ? this.screenWidthVp / (this.statusBarHeight + 230) : 1.5;
+    } else if (this.layout === 'scenes') {
+      this.cropAspectRatio = this.screenWidthVp > 0 ? this.screenWidthVp / (this.statusBarHeight + 150) : 2;
     }
     this.resolveImageInfo();
+  }
+
+  aboutToDisappear(): void {
+    this.closeResolvedSource();
+    const temp = this.getUIContext().getHostContext()?.cacheDir + '/background_source';
+    if (this.sourceUri === 'file://' + temp) {
+      try {
+        fs.unlinkSync(temp);
+      } catch (_err) {}
+    }
+  }
+
+  onBackPress(): boolean {
+    return this.saving;
   }
 
   private async resolveImageInfo(): Promise<void> {
@@ -196,7 +213,7 @@ struct BackgroundCropPage {
     this.displayX = (this.areaWidth - this.displayWidth) / 2;
     this.displayY = (this.areaHeight - this.displayHeight) / 2;
     const maxWidth = Math.min(this.displayWidth, this.displayHeight * this.cropAspectRatio);
-    this.cropWidth = Math.max(MIN_CROP_WIDTH, maxWidth);
+    this.cropWidth = maxWidth;
     this.cropX = this.displayX + (this.displayWidth - this.cropWidth) / 2;
     this.cropY = this.displayY +
       (this.displayHeight - this.cropWidth / this.cropAspectRatio) / 2;
@@ -257,6 +274,25 @@ struct BackgroundCropPage {
     }
   }
 
+  private async encodeCrop(region: image.Region): Promise<ArrayBuffer> {
+    const source = this.openCropSource();
+    if (!source) throw new Error('无法读取图片');
+    let pixelMap: image.PixelMap | undefined;
+    const packer = image.createImagePacker();
+    try {
+      pixelMap = await source.createPixelMap({ desiredRegion: region, editable: true });
+      if (this.layout) {
+        const scale = homePhotoScale(this.layout, region.size.width, region.size.height);
+        if (scale < 1) await pixelMap.scale(scale, scale);
+      }
+      return await packer.packToData(pixelMap, { format: 'image/jpeg', quality: this.layout ? 84 : 95 });
+    } finally {
+      await pixelMap?.release();
+      await packer.release();
+      await source.release();
+    }
+  }
+
   private async confirmCrop(): Promise<void> {
     if (this.saving || this.cropWidth <= 0) {
       return;
@@ -271,34 +307,30 @@ struct BackgroundCropPage {
         this.imageWidth - ix));
       const ih = Math.max(1, Math.min(Math.round(this.cropHeight() / scale),
         this.imageHeight - iy));
-      const source = this.openCropSource();
-      if (source === undefined) {
-        throw new Error('无法读取图片');
+      const data = await this.encodeCrop({ size: { width: iw, height: ih }, x: ix, y: iy });
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const name = this.layout ? homePhotoName(this.layout) : 'background_image_' + Date.now();
+      const destPath = context.filesDir + '/' + name;
+      const file = await fs.open(destPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      try {
+        if (await fs.write(file.fd, data) !== data.byteLength) throw new Error('图片写入不完整');
+      } finally {
+        await fs.close(file.fd);
       }
-      const pixelMap = await source.createPixelMap();
-      const cropSize: image.Size = { width: iw, height: ih };
-      const cropRegion: image.Region = { size: cropSize, x: ix, y: iy };
-      await pixelMap.crop(cropRegion);
-      const packer = image.createImagePacker();
-      const data = await packer.packToData(pixelMap, {
-        format: 'image/jpeg',
-        quality: 95
-      });
-      const context = getContext(this) as common.UIAbilityContext;
-      const destPath = `${context.filesDir}/background_image_${Date.now()}`;
-      const file = await fs.open(destPath,
-        fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      await fs.write(file.fd, data);
-      await fs.close(file.fd);
-      await this.cleanupOldBackgrounds(context, destPath);
-      const uri = `file://${destPath}`;
-      AppSettingsStore.setString('backgroundImage', uri);
-      AppStorage.setOrCreate('backgroundImage', uri);
+      if (this.layout) {
+        saveHomeWallpaper(context.filesDir, this.layout, name);
+      } else {
+        const uri = 'file://' + destPath;
+        AppSettingsStore.setString('backgroundImage', uri);
+        AppSettingsStore.setString('wallpaperPreset', '');
+        AppStorage.setOrCreate('backgroundImage', uri);
+        AppStorage.setOrCreate('wallpaperPreset', '');
+        await this.cleanupOldBackgrounds(context, destPath);
+      }
       await this.closeResolvedSource();
-      router.back();
+      this.getUIContext().getRouter().back();
     } catch (err) {
-      this.errorMessage = err instanceof Error ? err.message : '裁剪保存失败';
-      await this.closeResolvedSource();
+      this.errorMessage = userMessage(err as Error, '裁剪保存失败');
     } finally {
       this.saving = false;
     }
@@ -311,7 +343,7 @@ struct BackgroundCropPage {
           symbol: $r('sys.symbol.chevron_left'),
           tint: '#FFFFFF',
           onAction: () => {
-            router.back();
+            if (!this.saving) this.getUIContext().getRouter().back();
           }
         })
         Text('裁剪背景')
@@ -334,17 +366,13 @@ struct BackgroundCropPage {
       .width('100%')
       .height(56 + this.statusBarHeight)
       .padding({ left: 16, right: 16, top: this.statusBarHeight })
-      .linearGradient({
-        angle: 90,
-        colors: [['#E62F658C', 0], ['#E63B7094', 0.5], ['#E646789C', 1]]
-      })
-      .backgroundEffect({ radius: 30, saturation: 1.5, color: '#33FFFFFF' })
+      .backgroundColor('#CC0E1319')
 
       if (this.errorMessage.length > 0) {
         Text(this.errorMessage)
           .fontFamily(this.appFontFamily(this.errorMessage))
           .fontWeight(this.appFontWeight())
-          .fontSize(13)
+          .fontSize(14)
           .fontColor(HwColor.danger)
           .padding(8)
       }
@@ -425,7 +453,7 @@ struct BackgroundCropPage {
     .backgroundColor(HwColor.background)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP])
     .keyboardShortcut(FunctionKey.ESC, [], () => {
-      router.back();
+      if (!this.saving) this.getUIContext().getRouter().back();
     })
   }
 }

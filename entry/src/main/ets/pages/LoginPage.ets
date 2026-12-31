@@ -16,9 +16,13 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { userMessage } from '../models/XiaomiErrors';
+import { resolveAppFontFamily } from '../utils/CustomFonts';
 import {
   MijiaQrLoginService,
   MijiaQrLoginTicket
@@ -26,9 +30,6 @@ import {
 import { xiaomiDataService } from '../services/XiaomiDataService';
 import { FeedbackLogService } from '../services/FeedbackLogService';
 import { Logger } from '../utils/Logger';
-import { HwColor, HwRadius, HwSpace, MijiaOverviewCard, MijiaOverviewCardValue } from '../utils/DesignTokens';
-import { PressableButton } from '../components/PressableButton';
-import { AppBackground } from '../components/AppBackground';
 import { AppSettingsStore } from '../storage/AppSettingsStore';
 
 @Entry
@@ -39,21 +40,7 @@ struct LoginPage {
   @StorageLink('fontFamilyZh') fontFamilyZh: string = 'system';
 
   private appFontFamily(content: string): string {
-    if (this.fontMode !== 'custom') {
-      return '';
-    }
-    const family = this.hasCjk(content) ? this.fontFamilyZh : this.fontFamilyEn;
-    return family === 'system' || family.length === 0 ? '' : family;
-  }
-
-  private hasCjk(content: string): boolean {
-    for (let i = 0; i < content.length; i++) {
-      const code = content.charCodeAt(i);
-      if (code >= 0x4E00 && code <= 0x9FFF) {
-        return true;
-      }
-    }
-    return false;
+    return resolveAppFontFamily(content, this.fontMode, this.fontFamilyZh, this.fontFamilyEn);
   }
   @StorageLink('fontWeightMode') fontWeightMode: string = 'system';
   @StorageLink('fontWeightValue') fontWeightValue: number = 400;
@@ -88,6 +75,7 @@ struct LoginPage {
       return;
     }
     this.loading = true;
+    this.qrUrl = '';
     this.errorMessage = '';
     this.statusMessage = '';
     this.loginCancelled = false;
@@ -120,11 +108,13 @@ struct LoginPage {
           if (attempt >= maxAttempts) {
             throw err instanceof Error ? err : new Error(message);
           }
-          this.statusMessage = '二维码已过期，正在自动刷新…';
+          this.qrUrl = '';
+          this.statusMessage = '正在重新生成二维码…';
         }
       }
     } catch (err) {
-      this.errorMessage = err instanceof Error ? err.message : '登录失败';
+      this.qrUrl = '';
+      this.errorMessage = userMessage(err as Error, '登录失败');
       Logger.error('mijia qr login failed, %{public}s', this.errorMessage);
     } finally {
       this.loading = false;
@@ -132,114 +122,159 @@ struct LoginPage {
   }
 
   @Builder
-  QrPanel() {
-    Column({ space: 18 }) {
-      Column() {
-        if (this.qrUrl.length > 0) {
-          Image(this.qrUrl)
-            .width(this.isWearable ? 160 : 240)
-            .height(this.isWearable ? 160 : 240)
-            .objectFit(ImageFit.Contain)
-        } else {
-          Text('二维码将显示在这里')
-            .fontFamily(this.appFontFamily('二维码将显示在这里'))
+  LoginAction() {
+    if (this.loading) {
+      Column({ space: 18 }) {
+        Stack({ alignContent: Alignment.Center }) {
+          if (this.qrUrl.length > 0) {
+            Image(this.qrUrl)
+              .width(this.isWearable ? 136 : 216)
+              .height(this.isWearable ? 136 : 216)
+              .objectFit(ImageFit.Contain)
+              .accessibilityText('小米账号登录二维码')
+          } else {
+            Column({ space: 12 }) {
+              LoadingProgress()
+                .width(34)
+                .height(34)
+                .color(this.isDarkMode ? '#4C8DFF' : '#0A59F7')
+                .accessibilityLevel('no')
+              Text('正在获取二维码…')
+                .fontSize(14)
+                .fontColor(this.isDarkMode ? '#8E9BAD' : '#7A8494')
+            }
+            .alignItems(HorizontalAlign.Center)
+          }
+        }
+        .width(this.isWearable ? 152 : 240)
+        .height(this.isWearable ? 152 : 240)
+        .borderRadius(20)
+        .backgroundColor(Color.White)
+        .border({ width: 1, color: this.isDarkMode ? '#1FFFFFFF' : '#EBF0F5' })
+
+        Text(this.statusMessage || '请使用小米／米家 App 扫码登录')
+          .fontFamily(this.appFontFamily(this.statusMessage || '请使用小米／米家 App 扫码登录'))
+          .fontWeight(FontWeight.Medium)
+          .fontSize(14)
+          .fontColor(this.isDarkMode ? '#E4ECF5' : '#181C24')
+          .textAlign(TextAlign.Center)
+          .accessibilityGroup(true)
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Center)
+    } else {
+      Column({ space: 18 }) {
+        Column({ space: 10 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Image($r('app.media.ic_login_qr'))
+              .width(38)
+              .height(38)
+              .objectFit(ImageFit.Contain)
+          }
+          .width(72)
+          .height(72)
+          .borderRadius(20)
+          .backgroundColor(this.isDarkMode ? '#1A3447' : '#E8F6FD')
+
+          Text(this.errorMessage.length > 0 ? '登录未完成' : '扫码登录小米账号')
+            .fontFamily(this.appFontFamily(this.errorMessage.length > 0 ? '登录未完成' : '扫码登录小米账号'))
+            .fontSize(18)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.isDarkMode ? '#EEF3F8' : '#181C24')
+            .textAlign(TextAlign.Center)
+
+          Text(this.errorMessage.length > 0 ? this.errorMessage : '使用另一台设备上的米家 App 扫描二维码即可同步家庭设备')
+            .fontFamily(this.appFontFamily(this.errorMessage.length > 0 ? this.errorMessage : '使用另一台设备上的米家 App 扫描二维码即可同步家庭设备'))
             .fontWeight(this.appFontWeight())
             .fontSize(14)
-            .fontColor(HwColor.textSecondary)
+            .lineHeight(20)
+            .fontColor(this.errorMessage.length > 0 ? '#E5484D' : (this.isDarkMode ? '#8E9BAD' : '#7A8494'))
+            .textAlign(TextAlign.Center)
+            .constraintSize({ maxWidth: 248 })
         }
-      }
-      .width(this.isWearable ? 160 : 240)
-      .height(this.isWearable ? 160 : 240)
-      .justifyContent(FlexAlign.Center)
-      .borderRadius(HwRadius.card)
-      .backgroundColor(MijiaOverviewCard)
-      .border({ width: 1, color: '#24FFFFFF' })
-      .clip(true)
+        .width('100%')
+        .padding({ top: 12, bottom: 8 })
+        .alignItems(HorizontalAlign.Center)
 
-      PressableButton({
-        label: this.loading ? '等待扫码...' : '生成二维码登录',
-        emphasized: true,
-        loading: this.loading,
-        fullWidth: true,
-        buttonHeight: 48,
-        role: ButtonRole.NORMAL,
-        onAction: () => {
-          this.startMijiaLogin();
-        }
-      })
+        Button(this.errorMessage.length > 0 ? '重新生成二维码' : '生成登录二维码', { type: ButtonType.Capsule })
+          .width('100%')
+          .height(50)
+          .backgroundColor(this.isDarkMode ? '#4C8DFF' : '#0A59F7')
+          .fontColor(Color.White)
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .onClick(() => {
+            this.startMijiaLogin();
+          })
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Center)
     }
-    .width('100%')
-    .padding(this.isWearable ? HwSpace.md : HwSpace.xl)
-    .borderRadius(HwRadius.card)
-    .backgroundColor(MijiaOverviewCard)
-    .border({ width: 1, color: '#24FFFFFF' })
-    .clip(true)
   }
 
   build() {
-    Stack() {
-      AppBackground()
-      Column() {
-        Column({ space: HwSpace.sm }) {
-          Text('米家控制')
-            .fontFamily(this.appFontFamily('米家控制'))
-            .fontWeight(this.appFontWeight())
+    Scroll() {
+      Column({ space: this.isWearable ? 18 : 28 }) {
+        Column({ space: this.isWearable ? 8 : 12 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Image($r('app.media.ico'))
+              .width(this.isWearable ? 48 : 68)
+              .height(this.isWearable ? 48 : 68)
+              .borderRadius(16)
+              .accessibilityLevel('no')
+          }
+          .padding(6)
+          .borderRadius(22)
+          .backgroundColor(this.isDarkMode ? '#24FFFFFF' : '#40FFFFFF')
+
+          Text('米居')
+            .fontFamily(this.appFontFamily('米居'))
             .fontSize(this.isWearable ? 24 : 32)
             .fontWeight(FontWeight.Bold)
-            .fontColor(HwColor.textPrimary)
-
-          Text('登录后管理你的米家设备')
-            .fontFamily(this.appFontFamily('登录后管理你的米家设备'))
+            .fontColor(Color.White)
+            .textAlign(TextAlign.Center)
+          Text('米居 · 鸿蒙原生智能家居控制')
+            .fontFamily(this.appFontFamily('米居 · 鸿蒙原生智能家居控制'))
             .fontWeight(this.appFontWeight())
-            .fontSize(this.isWearable ? 13 : 16)
-            .fontColor(HwColor.textSecondary)
+            .fontSize(this.isWearable ? 12 : 15)
+            .fontColor(this.isDarkMode ? '#B8CEE3' : '#EBF5FC')
+            .textAlign(TextAlign.Center)
         }
-        .margin({ top: this.isWearable ? 24 : 48, bottom: this.isWearable ? 16 : 24 })
-
-        Scroll() {
-          Column({ space: 18 }) {
-            this.QrPanel()
-
-            if (this.statusMessage.length > 0) {
-              Text(this.statusMessage)
-                .fontFamily(this.appFontFamily(this.statusMessage))
-                .fontWeight(this.appFontWeight())
-                .fontSize(14)
-                .fontColor(MijiaOverviewCardValue)
-                .textAlign(TextAlign.Center)
-                .width('100%')
-            }
-
-            if (this.errorMessage.length > 0) {
-              Text(this.errorMessage)
-                .fontFamily(this.appFontFamily(this.errorMessage))
-                .fontWeight(this.appFontWeight())
-                .fontSize(14)
-                .fontColor(HwColor.danger)
-                .textAlign(TextAlign.Center)
-                .width('100%')
-            }
-          }
-          .width('100%')
-        }
-        .layoutWeight(1)
         .width('100%')
-        .scrollBar(BarState.Off)
-        .align(Alignment.Top)
+        .alignItems(HorizontalAlign.Center)
+
+        Column() {
+          this.LoginAction()
+        }
+        .width('100%')
+        .padding(this.isWearable ? 16 : 24)
+        .borderRadius(24)
+        .backgroundColor(this.isDarkMode ? '#E61C232B' : '#F5FFFFFF')
+        .shadow({
+          radius: 28,
+          color: this.isDarkMode ? '#40000000' : '#1F2C5C8A',
+          offsetY: 12
+        })
       }
       .width('100%')
-      .height('100%')
+      .constraintSize({ maxWidth: 420 })
       .padding({
-        left: HwSpace.xl,
-        right: HwSpace.xl,
-        top: HwSpace.xl + this.statusBarHeight,
-        bottom: HwSpace.xl + this.navigationBarHeight
+        left: this.isWearable ? 14 : 24,
+        right: this.isWearable ? 14 : 24,
+        top: (this.isWearable ? 18 : 72) + this.statusBarHeight,
+        bottom: 32 + this.navigationBarHeight
       })
-      .backgroundColor(Color.Transparent)
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
+    .align(Alignment.Top)
+    .scrollBar(BarState.Off)
+    .linearGradient({
+      angle: 180,
+      colors: this.isDarkMode
+        ? [['#0E1E30', 0.0], ['#14283F', 0.55], ['#11161C', 1.0]]
+        : [['#4585C2', 0.0], ['#76B1DC', 0.52], ['#C2DEF2', 1.0]]
+    })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }
 }

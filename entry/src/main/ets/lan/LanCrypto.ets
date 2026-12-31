@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -44,6 +46,15 @@ export function lanKeyAndIv(token: Uint8Array): LanKeyIv {
   return result;
 }
 
+// 部分系统版本在 NoPadding + 数据恰好整块时，update 已输出全部密文/明文，doFinal 会返回 null；
+// 直接读 final.data 会抛 TypeError（资料接口、局域网通道都会受影响），这里统一按空字节处理。
+function blobBytes(blob: cryptoFramework.DataBlob | null): Uint8Array {
+  if (blob === null || blob === undefined) {
+    return new Uint8Array(0);
+  }
+  return blob.data;
+}
+
 export async function aesCbcEncrypt(
   key: Uint8Array,
   iv: Uint8Array,
@@ -60,7 +71,7 @@ export async function aesCbcEncrypt(
   await cipher.init(cryptoFramework.CryptoMode.ENCRYPT_MODE, symKey, params);
   const first = await cipher.update({ data: padded });
   const final = await cipher.doFinal(null);
-  return concatBytes(first.data, final.data);
+  return concatBytes(blobBytes(first), blobBytes(final));
 }
 
 export async function aesCbcDecrypt(
@@ -78,7 +89,7 @@ export async function aesCbcDecrypt(
   await cipher.init(cryptoFramework.CryptoMode.DECRYPT_MODE, symKey, params);
   const first = await cipher.update({ data: cipherText });
   const final = await cipher.doFinal(null);
-  return pkcs7Unpad(concatBytes(first.data, final.data));
+  return pkcs7Unpad(concatBytes(blobBytes(first), blobBytes(final)));
 }
 
 interface LanKeyIv {

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="cm_body" x1="12" y1="6" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CBD5E1"/>
+    </linearGradient>
+    <radialGradient id="cm_lens" cx="22" cy="18" r="9" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="45%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </radialGradient>
+    <linearGradient id="cm_base" x1="14" y1="34" x2="34" y2="41" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#64748B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+  </defs>
+  <!-- Weighted pedestal -->
+  <rect x="13" y="34.5" width="22" height="5.5" rx="2.75" fill="url(#cm_base)"/>
+  <!-- Pan-tilt dome sphere -->
+  <circle cx="24" cy="20.5" r="13.5" fill="url(#cm_body)" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="1"/>
+  <!-- Recessed dark faceplate -->
+  <circle cx="24" cy="20.5" r="9.4" fill="#1E293B"/>
+  <!-- Multi-coated optical lens -->
+  <circle cx="24" cy="20.5" r="6.4" fill="url(#cm_lens)"/>
+  <!-- Sapphire aperture highlight -->
+  <circle cx="21.8" cy="18.2" r="2" fill="#E0F2FE" fill-opacity="0.88"/>
+  <circle cx="26.2" cy="22.8" r="0.9" fill="#38BDF8" fill-opacity="0.7"/>
+  <!-- Subtle status LED -->
+  <circle cx="24" cy="31.2" r="1.2" fill="#38BDF8"/>
+</svg>

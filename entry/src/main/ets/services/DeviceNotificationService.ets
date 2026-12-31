@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -28,6 +30,7 @@ import {
 } from '../events/DeviceEventBus';
 import { Logger } from '../utils/Logger';
 import { translateMiotText } from '../components/CapabilityRenderer';
+import { DeviceOverrideStore } from '../storage/DeviceOverrideStore';
 
 const ENTRY_ABILITY_BUNDLE: string = 'com.miju.client';
 const ENTRY_ABILITY_NAME: string = 'EntryAbility';
@@ -57,14 +60,15 @@ export class DeviceNotificationService {
 
   async publishForEvent(event: DeviceEvent): Promise<void> {
     const text = this.formatEvent(event);
+    const deviceLabel = this.resolveDeviceLabel(event.did);
     const request: notificationManager.NotificationRequest = {
       id: this.nextId,
       content: {
         contentType: 0,
         normal: {
-          title: '米家控制',
+          title: deviceLabel.length > 0 ? deviceLabel : '米居',
           text: text,
-          additionalText: event.did
+          additionalText: deviceLabel.length > 0 ? '米居 设备提醒' : event.did
         }
       }
     };
@@ -105,6 +109,21 @@ export class DeviceNotificationService {
       Logger.error('build device want agent failed, %{public}s', message);
       return null;
     }
+  }
+
+  private resolveDeviceLabel(did: string): string {
+    if (did.length === 0) {
+      return '';
+    }
+    try {
+      const overrides = DeviceOverrideStore.loadNameOverrides();
+      const custom = overrides[did];
+      if (custom !== undefined && custom.length > 0) {
+        return custom;
+      }
+    } catch (_err) {
+    }
+    return '';
   }
 
   private formatEvent(event: DeviceEvent): string {

@@ -16,6 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *
+ * 代码上游：https://github.com/VitoCoooper/Zhiju-Harmony
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -33,20 +35,6 @@ const DOMAIN: number = 0x4D47;
 const TAG: string = 'XiaomiHomeHarmony';
 
 export class Logger {
-  private static redactMessage(message: string): string {
-    return message
-      .replace(/access_token=[^&\s]+/gi, 'access_token=***')
-      .replace(/refresh_token=[^&\s]+/gi, 'refresh_token=***')
-      .replace(/token=[^&\s]+/gi, 'token=***')
-      .replace(/ssecurity=[^&\s]+/gi, 'ssecurity=***')
-      .replace(/signature=[^&\s]+/gi, 'signature=***')
-      .replace(/rc4_hash__=[^&\s]+/gi, 'rc4_hash__=***')
-      .replace(/_nonce=[^&\s]+/gi, '_nonce=***')
-      .replace(/(authorization:?\s*bearer)\s*\S+/gi, '$1 ***')
-      .replace(/(password|passwd|pwd)=[^&\s]+/gi, '$1=***')
-      .replace(/cookie=[^&\s]+/gi, 'cookie=***');
-  }
-
   static debug(message: string, ...args: Object[]): void {
     Logger.write(LogLevel.DEBUG, message, args);
   }
@@ -64,21 +52,15 @@ export class Logger {
   }
 
   private static write(level: LogLevel, message: string, args: Object[]): void {
-    const safeMessage = Logger.redactMessage(message);
-    if (args.length > 0) {
-      const safeArgs = args.map((item: Object): Object => {
-        if (item instanceof Uint8Array) {
-          return '<Uint8Array>';
-        }
-        return item;
-      });
-      const rendered = `${safeMessage} ${JSON.stringify(safeArgs)}`;
-      hilog.info(DOMAIN, TAG, '%{public}s', rendered);
-      FeedbackLogService.record(Logger.levelName(level), rendered);
-    } else {
-      hilog.info(DOMAIN, TAG, '%{public}s', safeMessage);
-      FeedbackLogService.record(Logger.levelName(level), safeMessage);
-    }
+    let index = 0;
+    const rendered = message.replace(/%\{public\}[sdif]/g, (placeholder: string): string => {
+      if (index >= args.length) return placeholder;
+      const value = args[index++];
+      return value instanceof Uint8Array ? '<Uint8Array>' : String(value);
+    });
+    const safe = FeedbackLogService.redactText(rendered);
+    hilog.info(DOMAIN, TAG, '%{public}s', safe);
+    FeedbackLogService.record(Logger.levelName(level), safe);
   }
 
   private static levelName(level: LogLevel): string {
