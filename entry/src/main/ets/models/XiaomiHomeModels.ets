@@ -155,6 +155,20 @@ export interface LocalScene {
   timerDays: string;
   /** 最近一次已触发日期（YYYY-MM-DD），防止同日重复触发 */
   lastFireDay: string;
+  /** 触发方式：timer=定时执行（默认），device=设备状态触发，manual=仅手动执行 */
+  triggerMode?: string;
+  /** 设备状态触发：被监测设备 did / 名称 */
+  conditionDid?: string;
+  conditionDeviceName?: string;
+  /** 设备状态触发：属性 siid/piid/标签 */
+  conditionSiid?: number;
+  conditionPiid?: number;
+  conditionLabel?: string;
+  /** 比较运算：gt=高于，lt=低于，eq=等于 */
+  conditionOp?: string;
+  conditionValue?: number;
+  /** 上一次检查时条件是否满足（仅 false→true 边沿触发，防止重复执行） */
+  conditionLastMet?: boolean;
 }
 
 export function parseXiaomiScene(raw: Record<string, Object>, sceneType: string): XiaomiScene {

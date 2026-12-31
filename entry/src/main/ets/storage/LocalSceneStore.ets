@@ -46,6 +46,14 @@ export class LocalSceneStore {
           }
         }
         const timerDaysValue = String(obj['timerDays'] ?? '');
+        const triggerModeValue = obj['triggerMode'];
+        const conditionDidValue = obj['conditionDid'];
+        const conditionDeviceNameValue = obj['conditionDeviceName'];
+        const conditionSiidValue = obj['conditionSiid'];
+        const conditionPiidValue = obj['conditionPiid'];
+        const conditionLabelValue = obj['conditionLabel'];
+        const conditionOpValue = obj['conditionOp'];
+        const conditionValueValue = obj['conditionValue'];
         scenes.push({
           sceneId: String(obj['sceneId']),
           name: String(obj['name']),
@@ -54,7 +62,16 @@ export class LocalSceneStore {
           timerHour: obj['timerHour'] === undefined ? 8 : Number(obj['timerHour']),
           timerMinute: obj['timerMinute'] === undefined ? 0 : Number(obj['timerMinute']),
           timerDays: timerDaysValue.length === 7 ? timerDaysValue : '1111111',
-          lastFireDay: String(obj['lastFireDay'] ?? '')
+          lastFireDay: String(obj['lastFireDay'] ?? ''),
+          triggerMode: triggerModeValue === undefined ? 'timer' : String(triggerModeValue),
+          conditionDid: conditionDidValue === undefined ? undefined : String(conditionDidValue),
+          conditionDeviceName: conditionDeviceNameValue === undefined ? undefined : String(conditionDeviceNameValue),
+          conditionSiid: conditionSiidValue === undefined ? undefined : Number(conditionSiidValue),
+          conditionPiid: conditionPiidValue === undefined ? undefined : Number(conditionPiidValue),
+          conditionLabel: conditionLabelValue === undefined ? undefined : String(conditionLabelValue),
+          conditionOp: conditionOpValue === undefined ? undefined : String(conditionOpValue),
+          conditionValue: conditionValueValue === undefined ? undefined : Number(conditionValueValue),
+          conditionLastMet: obj['conditionLastMet'] === true
         });
       }
       return scenes;

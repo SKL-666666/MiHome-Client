@@ -416,6 +416,7 @@ struct HomePage {
       this.startHomeSilentRefreshTimer();
     }
     this.checkDueTimers();
+    this.checkConditionTriggers();
     this.startTimerTicker();
     // 冷启动经通知或快捷方式点入：等待首页与导航栈就绪后消费待处理跳转与提示
     const pendingDid = AppStorage.get<string>('pendingDeviceDetailDid');
@@ -453,6 +454,7 @@ struct HomePage {
     // 从详情页返回时同步本地智能、补检到期定时，并按节流刷新快捷开关状态
     this.loadLocalScenes();
     this.checkDueTimers();
+    this.checkConditionTriggers();
     this.loadQuickSwitchStates(false);
   }
 
@@ -862,6 +864,7 @@ struct HomePage {
     this.stopTimerTicker();
     this.timerTickerId = setInterval(() => {
       this.checkDueTimers();
+      this.checkConditionTriggers();
     }, 30000);
   }
 
@@ -886,6 +889,9 @@ struct HomePage {
     const scenes = this.localScenes;
     for (let i = 0; i < scenes.length; i++) {
       const scene = scenes[i];
+      if (scene.triggerMode === 'device' || scene.triggerMode === 'manual') {
+        continue;
+      }
       if (!scene.timerEnabled || scene.lastFireDay === today) {
         continue;
       }
@@ -895,23 +901,127 @@ struct HomePage {
       if (scene.timerHour !== now.getHours() || scene.timerMinute !== now.getMinutes()) {
         continue;
       }
-      const fired: LocalScene = {
-        sceneId: scene.sceneId,
-        name: scene.name,
-        actions: scene.actions,
-        timerEnabled: scene.timerEnabled,
-        timerHour: scene.timerHour,
-        timerMinute: scene.timerMinute,
-        timerDays: scene.timerDays,
-        lastFireDay: today
-      };
+      const fired: LocalScene = this.copyLocalScene(scene);
+      fired.lastFireDay = today;
       LocalSceneStore.update(fired);
       this.localScenes = LocalSceneStore.load();
       this.execLocalScene(fired);
     }
   }
 
+  /** 复制本地智能所有字段（含设备状态触发条件），避免更新时丢字段 */
+  private copyLocalScene(scene: LocalScene): LocalScene {
+    const copy: LocalScene = {
+      sceneId: scene.sceneId,
+      name: scene.name,
+      actions: scene.actions,
+      timerEnabled: scene.timerEnabled,
+      timerHour: scene.timerHour,
+      timerMinute: scene.timerMinute,
+      timerDays: scene.timerDays,
+      lastFireDay: scene.lastFireDay,
+      triggerMode: scene.triggerMode,
+      conditionDid: scene.conditionDid,
+      conditionDeviceName: scene.conditionDeviceName,
+      conditionSiid: scene.conditionSiid,
+      conditionPiid: scene.conditionPiid,
+      conditionLabel: scene.conditionLabel,
+      conditionOp: scene.conditionOp,
+      conditionValue: scene.conditionValue,
+      conditionLastMet: scene.conditionLastMet
+    };
+    return copy;
+  }
+
+  private conditionChecking: boolean = false;
+
+  /** 设备状态触发：每 30 秒读取监测属性，条件由不满足变为满足时执行一次（边沿触发） */
+  private async checkConditionTriggers(): Promise<void> {
+    if (this.conditionChecking) {
+      return;
+    }
+    const scenes = this.localScenes;
+    const pending: LocalScene[] = [];
+    for (let i = 0; i < scenes.length; i++) {
+      const s = scenes[i];
+      if (s.triggerMode === 'device' && s.conditionDid !== undefined && s.conditionDid.length > 0 &&
+        s.conditionSiid !== undefined && s.conditionPiid !== undefined && s.conditionValue !== undefined) {
+        pending.push(s);
+      }
+    }
+    if (pending.length === 0) {
+      return;
+    }
+    this.conditionChecking = true;
+    try {
+      for (let i = 0; i < pending.length; i++) {
+        const scene = pending[i];
+        const did = scene.conditionDid as string;
+        const device = this.allVisibleDevices.find((d: XiaomiDevice): boolean => d.did === did);
+        if (device === undefined || !device.online) {
+          continue;
+        }
+        try {
+          const controller = await xiaomiDataService.getDeviceController(device);
+          const params: DevicePropertyParam[] = [{
+            did: did,
+            siid: scene.conditionSiid as number,
+            piid: scene.conditionPiid as number
+          }];
+          const results = await controller.getProperties(did, params);
+          if (results.length === 0) {
+            continue;
+          }
+          const raw = results[0].value;
+          let current = 0;
+          if (typeof raw === 'number') {
+            current = raw as number;
+          } else if (typeof raw === 'string') {
+            current = Number.parseFloat(raw as string);
+          } else {
+            continue;
+          }
+          if (Number.isNaN(current)) {
+            continue;
+          }
+          const threshold = scene.conditionValue as number;
+          let met = false;
+          if (scene.conditionOp === 'lt') {
+            met = current < threshold;
+          } else if (scene.conditionOp === 'eq') {
+            met = Math.abs(current - threshold) < 0.001;
+          } else {
+            met = current > threshold;
+          }
+          const lastMet = scene.conditionLastMet === true;
+          if (met !== lastMet) {
+            const updated = this.copyLocalScene(scene);
+            updated.conditionLastMet = met;
+            LocalSceneStore.update(updated);
+            this.localScenes = LocalSceneStore.load();
+            if (met) {
+              this.execLocalScene(updated);
+            }
+          }
+        } catch (err) {
+          Logger.error('condition trigger check failed, %{public}s',
+            err instanceof Error ? err.message : String(err));
+        }
+      }
+    } finally {
+      this.conditionChecking = false;
+    }
+  }
+
   private sceneTimerText(scene: LocalScene): string {
+    if (scene.triggerMode === 'device') {
+      const opText = scene.conditionOp === 'lt' ? '低于' : (scene.conditionOp === 'eq' ? '等于' : '高于');
+      const condText = scene.conditionValue === undefined ? '' : `${scene.conditionValue}`;
+      return `本地智能 · 当${scene.conditionDeviceName !== undefined ? scene.conditionDeviceName : '设备'}${scene.conditionLabel !== undefined ? scene.conditionLabel : ''}${opText}${condText}时 · ${scene.actions.length} 个动作`;
+    }
+    if (scene.triggerMode === 'manual') {
+      return `本地智能 · 手动执行 · ${scene.actions.length} 个动作`;
+    }
     if (!scene.timerEnabled) {
       return `本地智能 · ${scene.actions.length} 个动作`;
     }

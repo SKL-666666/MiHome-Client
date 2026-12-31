@@ -63,6 +63,17 @@ struct SceneCreatePage {
   @State actions: LocalSceneAction[] = [];
   @State message: string = '';
   @State timerEnabled: boolean = false;
+  /** 触发方式：timer=定时触发，device=设备状态触发，manual=仅手动执行 */
+  @State triggerMode: string = 'timer';
+  @State conditionDid: string = '';
+  @State conditionDeviceName: string = '';
+  @State conditionSiid: number = -1;
+  @State conditionPiid: number = -1;
+  @State conditionLabel: string = '';
+  @State conditionOp: string = 'gt';
+  @State conditionValueText: string = '';
+  /** 设备选择弹层用途：action=添加设备动作，condition=选择状态触发监测属性 */
+  @State pickerPurpose: string = 'action';
   @State timerSelected: Date = new Date();
   @State timerDays: boolean[] = [true, true, true, true, true, true, true];
   private timerDayLabels: string[] = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -189,6 +200,46 @@ struct SceneCreatePage {
         this.pickerLoading = false;
       }
     }
+  }
+
+  /** 可作为状态触发条件的属性：可读且当前值为数值 */
+  conditionCandidates(): PropertyControlDescriptor[] {
+    const result: PropertyControlDescriptor[] = [];
+    for (let i = 0; i < this.pickerControls.length; i++) {
+      const control = this.pickerControls[i];
+      if (!control.readable) {
+        continue;
+      }
+      const value = this.pickerValueOf(control);
+      if (typeof value === 'number') {
+        result.push(control);
+      }
+    }
+    return result;
+  }
+
+  selectConditionControl(control: PropertyControlDescriptor): void {
+    const device = this.pickerDevice;
+    if (device === undefined) {
+      return;
+    }
+    this.conditionDid = device.did;
+    this.conditionDeviceName = device.name;
+    this.conditionSiid = control.siid;
+    this.conditionPiid = control.piid;
+    this.conditionLabel = control.label;
+    const current = this.pickerValueOf(control);
+    this.conditionValueText = typeof current === 'number' ? String(current) : '';
+    this.resetPickerSelection();
+  }
+
+  private resetPickerSelection(): void {
+    this.showDeviceSheet = false;
+    this.pickerPurpose = 'action';
+    this.pickerDevice = undefined;
+    this.pickerControls = [];
+    this.pickerValues = [];
+    this.selectedKeys = [];
   }
 
   async prefillPickerValues(controller: DeviceController, did: string,
@@ -338,19 +389,40 @@ struct SceneCreatePage {
       return;
     }
     const mask = this.timerDaysMask();
-    if (this.timerEnabled && !mask.includes('1')) {
+    if (this.triggerMode === 'timer' && !mask.includes('1')) {
       this.message = '定时执行需选择至少一个重复日';
       return;
+    }
+    let conditionValue = 0;
+    if (this.triggerMode === 'device') {
+      if (this.conditionDid.length === 0 || this.conditionSiid < 0 || this.conditionPiid < 0) {
+        this.message = '请选择监测设备与属性';
+        return;
+      }
+      conditionValue = Number.parseFloat(this.conditionValueText);
+      if (Number.isNaN(conditionValue)) {
+        this.message = '请输入有效的条件阈值';
+        return;
+      }
     }
     const scene: LocalScene = {
       sceneId: `${Date.now()}`,
       name: name,
       actions: this.actions.slice(),
-      timerEnabled: this.timerEnabled,
+      timerEnabled: this.triggerMode === 'timer',
       timerHour: this.timerSelected.getHours(),
       timerMinute: this.timerSelected.getMinutes(),
       timerDays: mask,
-      lastFireDay: ''
+      lastFireDay: '',
+      triggerMode: this.triggerMode,
+      conditionDid: this.triggerMode === 'device' ? this.conditionDid : undefined,
+      conditionDeviceName: this.triggerMode === 'device' ? this.conditionDeviceName : undefined,
+      conditionSiid: this.triggerMode === 'device' ? this.conditionSiid : undefined,
+      conditionPiid: this.triggerMode === 'device' ? this.conditionPiid : undefined,
+      conditionLabel: this.triggerMode === 'device' ? this.conditionLabel : undefined,
+      conditionOp: this.triggerMode === 'device' ? this.conditionOp : undefined,
+      conditionValue: this.triggerMode === 'device' ? conditionValue : undefined,
+      conditionLastMet: false
     };
     const list = LocalSceneStore.load();
     list.push(scene);
@@ -378,7 +450,9 @@ struct SceneCreatePage {
   devicePickerSheet() {
     Column({ space: 0 }) {
       SheetTitleBar({
-        title: this.pickerDevice === undefined ? '选择设备' : this.pickerDevice.name,
+        title: this.pickerDevice === undefined
+          ? (this.pickerPurpose === 'condition' ? '选择监测设备' : '选择设备')
+          : this.pickerDevice.name,
         onClose: () => {
           this.showDeviceSheet = false;
           this.pickerDevice = undefined;
@@ -553,6 +627,89 @@ struct SceneCreatePage {
         }
         .width('100%')
         .padding({ top: 24, bottom: 24 })
+      } else if (this.pickerPurpose === 'condition') {
+        Scroll() {
+          Column({ space: 10 }) {
+            Text('选择要监测的属性（需设备上报数值，例如温度的当前值）')
+              .fontFamily(this.appFontFamily('选择要监测的属性'))
+              .fontWeight(this.appFontWeight())
+              .fontSize(12)
+              .fontColor(HwColor.textSecondary)
+              .width('100%')
+            if (this.conditionCandidates().length === 0) {
+              Text('该设备暂无可用的数值属性')
+                .fontFamily(this.appFontFamily('该设备暂无可用的数值属性'))
+                .fontWeight(this.appFontWeight())
+                .fontSize(14)
+                .fontColor(HwColor.textSecondary)
+                .width('100%')
+                .padding({ top: 12, bottom: 12 })
+            } else {
+              ForEach(this.conditionCandidates(), (control: PropertyControlDescriptor) => {
+                Row({ space: 10 }) {
+                  Column({ space: 2 }) {
+                    Text(control.label)
+                      .fontFamily(this.appFontFamily(control.label))
+                      .fontWeight(this.appFontWeight())
+                      .fontSize(15)
+                      .fontColor(HwColor.textPrimary)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(`当前值：${String(this.pickerValueOf(control))}${control.unit !== undefined ? control.unit : ''}`)
+                      .fontFamily(this.appFontFamily('当前值'))
+                      .fontWeight(this.appFontWeight())
+                      .fontSize(12)
+                      .fontColor(HwColor.textSecondary)
+                      .maxLines(1)
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+                  SymbolGlyph($r('sys.symbol.chevron_right'))
+                    .fontSize(16)
+                    .fontColor([HwColor.textSecondary])
+                }
+                .width('100%')
+                .padding(HwSpace.md)
+                .borderRadius(HwRadius.control)
+                .backgroundColor(this.isDarkMode ? '#1FFFFFFF' : '#F2F5FA')
+                .onClick(() => {
+                  this.selectConditionControl(control);
+                })
+              }, (control: PropertyControlDescriptor) => `${control.siid}.${control.piid}`)
+            }
+            Blank().height(8)
+          }
+          .width('100%')
+          .padding({ left: HwSpace.lg, right: HwSpace.lg, bottom: 12 })
+          .margin({ top: 12 })
+        }
+        .width('100%')
+        .height(this.sheetScrollHeight(440))
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
+
+        Row({ space: 12 }) {
+          Button('返回设备列表')
+            .buttonStyle(ButtonStyleMode.NORMAL)
+            .height(44)
+            .fontSize(16)
+            .fontColor(HwColor.primary)
+            .layoutWeight(1)
+            .onClick(() => {
+              this.pickerDevice = undefined;
+              this.pickerControls = [];
+              this.pickerValues = [];
+            })
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .padding({
+          left: HwSpace.lg,
+          right: HwSpace.lg,
+          top: 8,
+          bottom: this.navigationBarHeight + 20
+        })
+        .backgroundColor(MijiaSheetBackground)
       } else {
         Scroll() {
           Column({ space: 10 }) {
@@ -636,6 +793,179 @@ struct SceneCreatePage {
     }
     .width('100%')
     .constraintSize({ maxHeight: 560 })
+  }
+
+  @Builder
+  triggerChip(key: string, label: string) {
+    Text(label)
+      .fontFamily(this.appFontFamily(label))
+      .fontWeight(this.triggerMode === key ? FontWeight.Medium : FontWeight.Normal)
+      .fontSize(14)
+      .fontColor(this.triggerMode === key ? HwColor.accentText : HwColor.textPrimary)
+      .textAlign(TextAlign.Center)
+      .height(38)
+      .layoutWeight(1)
+      .borderRadius(19)
+      .backgroundColor(this.triggerMode === key
+        ? HwColor.accentFill
+        : (this.isDarkMode ? '#1FFFFFFF' : '#F2F5FA'))
+      .onClick(() => {
+        this.triggerMode = key;
+        this.timerEnabled = key === 'timer';
+      })
+  }
+
+  @Builder
+  opChip(key: string, label: string) {
+    Text(label)
+      .fontFamily(this.appFontFamily(label))
+      .fontWeight(this.conditionOp === key ? FontWeight.Medium : FontWeight.Normal)
+      .fontSize(14)
+      .fontColor(this.conditionOp === key ? HwColor.accentText : HwColor.textPrimary)
+      .textAlign(TextAlign.Center)
+      .height(36)
+      .layoutWeight(1)
+      .borderRadius(18)
+      .backgroundColor(this.conditionOp === key
+        ? HwColor.accentFill
+        : (this.isDarkMode ? '#1FFFFFFF' : '#F2F5FA'))
+      .onClick(() => {
+        this.conditionOp = key;
+      })
+  }
+
+  @Builder
+  triggerModeCard() {
+    Column({ space: 12 }) {
+      Row({ space: 12 }) {
+        SymbolGlyph($r('sys.symbol.clock')).fontSize(20).fontColor([HwColor.primary])
+        Column({ space: 2 }) {
+          Text('触发方式')
+            .fontFamily(this.appFontFamily('触发方式'))
+            .fontWeight(this.appFontWeight())
+            .fontSize(16)
+            .fontColor(HwColor.textPrimary)
+          Text('按定时、设备状态或仅手动执行本智能')
+            .fontFamily(this.appFontFamily('按定时、设备状态或仅手动执行本智能'))
+            .fontWeight(this.appFontWeight())
+            .fontSize(12)
+            .fontColor(MijiaOverviewCardText)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Row({ space: 8 }) {
+        this.triggerChip('timer', '定时触发')
+        this.triggerChip('device', '设备状态')
+        this.triggerChip('manual', '手动执行')
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(HwSpace.lg)
+    .borderRadius(HwRadius.card)
+    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+    .clip(true)
+  }
+
+  @Builder
+  conditionCard() {
+    Column({ space: 12 }) {
+      Row({ space: 12 }) {
+        SymbolGlyph($r('sys.symbol.thermometer')).fontSize(20).fontColor([HwColor.primary])
+        Column({ space: 2 }) {
+          Text('当设备状态满足条件时')
+            .fontFamily(this.appFontFamily('当设备状态满足条件时'))
+            .fontWeight(this.appFontWeight())
+            .fontSize(16)
+            .fontColor(HwColor.textPrimary)
+          Text('每 30 秒检查一次，条件由不满足变为满足时执行一次')
+            .fontFamily(this.appFontFamily('每 30 秒检查一次'))
+            .fontWeight(this.appFontWeight())
+            .fontSize(12)
+            .fontColor(MijiaOverviewCardText)
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      Row({ space: 8 }) {
+        Text(this.conditionDid.length > 0
+          ? `${this.conditionDeviceName} · ${this.conditionLabel}`
+          : '选择监测设备与属性')
+          .fontFamily(this.appFontFamily('选择监测设备与属性'))
+          .fontWeight(this.appFontWeight())
+          .fontSize(15)
+          .fontColor(this.conditionDid.length > 0 ? HwColor.textPrimary : HwColor.textSecondary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(16)
+          .fontColor([HwColor.textSecondary])
+      }
+      .width('100%')
+      .height(48)
+      .padding({ left: HwSpace.md, right: HwSpace.md })
+      .borderRadius(HwRadius.control)
+      .backgroundColor(this.isDarkMode ? '#1FFFFFFF' : '#F2F5FA')
+      .onClick(() => {
+        this.pickerPurpose = 'condition';
+        this.showDeviceSheet = true;
+      })
+
+      Row({ space: 8 }) {
+        this.opChip('gt', '高于')
+        this.opChip('lt', '低于')
+        this.opChip('eq', '等于')
+      }
+      .width('100%')
+
+      Row({ space: 12 }) {
+        Text('阈值')
+          .fontFamily(this.appFontFamily('阈值'))
+          .fontWeight(this.appFontWeight())
+          .fontSize(14)
+          .fontColor(HwColor.textSecondary)
+        TextInput({ text: this.conditionValueText, placeholder: '例如 28' })
+          .type(InputType.Number)
+          .layoutWeight(1)
+          .height(44)
+          .fontSize(15)
+          .backgroundColor(Color.Transparent)
+          .fontColor(HwColor.textPrimary)
+          .placeholderColor(MijiaOverviewCardText)
+          .onChange((value: string) => {
+            this.conditionValueText = value;
+          })
+      }
+      .width('100%')
+      .padding({ left: HwSpace.md, right: HwSpace.md })
+      .borderRadius(HwRadius.control)
+      .backgroundColor(this.isDarkMode ? '#1FFFFFFF' : '#F2F5FA')
+    }
+    .width('100%')
+    .padding(HwSpace.lg)
+    .borderRadius(HwRadius.card)
+    .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+    .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+    .border({
+      width: cardGlassBorderWidth(this.glassCardEnabled),
+      color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+    })
+    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+    .clip(true)
   }
 
   @Builder
@@ -755,11 +1085,15 @@ struct SceneCreatePage {
     .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
             .onClick(() => {
+              this.pickerPurpose = 'action';
               this.showDeviceSheet = true;
             })
             .bindSheet($$this.showDeviceSheet, this.devicePickerSheet(),
               immersiveSheetOptions(SheetSize.FIT_CONTENT))
 
+            this.triggerModeCard()
+
+            if (this.triggerMode === 'timer') {
             Column({ space: 12 }) {
               Row({ space: 12 }) {
                 SymbolGlyph($r('sys.symbol.clock')).fontSize(20).fontColor([HwColor.primary])
@@ -777,16 +1111,11 @@ struct SceneCreatePage {
                 }
                 .alignItems(HorizontalAlign.Start)
                 .layoutWeight(1)
-                Toggle({ type: ToggleType.Switch, isOn: this.timerEnabled })
-                  .selectedColor(HwColor.primary)
-                  .onChange((on: boolean) => {
-                    this.timerEnabled = on;
-                  })
               }
               .width('100%')
               .alignItems(VerticalAlign.Center)
 
-              if (this.timerEnabled) {
+              if (true) {
                 Text('触发时刻')
                   .fontFamily(this.appFontFamily('触发时刻'))
                   .fontWeight(this.appFontWeight())
@@ -839,8 +1168,13 @@ struct SceneCreatePage {
       width: cardGlassBorderWidth(this.glassCardEnabled),
       color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
     })
-    .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+            .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
+            }
+
+            if (this.triggerMode === 'device') {
+              this.conditionCard()
+            }
 
             if (this.actions.length > 0) {
               Text(`动作（${this.actions.length}）`)
