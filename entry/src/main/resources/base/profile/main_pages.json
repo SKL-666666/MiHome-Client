@@ -19,6 +19,9 @@
     "pages/VoiceControlPage",
     "pages/GatewaysPage",
     "pages/ThirdPartyPlatformsPage",
-    "pages/HomeManagePage"
+    "pages/HomeManagePage",
+    "pages/PrivacyPermissionsPage",
+    "pages/LaboratoryPage",
+    "pages/DeveloperDiagnosticsPage"
   ]
 }

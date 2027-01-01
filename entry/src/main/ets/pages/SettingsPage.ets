@@ -1013,6 +1013,114 @@ struct SettingsPage {
               .onClick(() => {
                 this.confirmClearCache();
               })
+
+              // 隐私与权限说明
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('隐私与权限说明')
+                    .fontFamily(this.appFontFamily('隐私与权限说明'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('查看米居申请的权限与数据存储边界')
+                    .fontFamily(this.appFontFamily('查看米居申请的权限与数据存储边界'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.lock'))
+                  .fontSize(18)
+                  .fontColor([HwColor.primary])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/PrivacyPermissionsPage' }).catch((): void => {
+                });
+              })
+
+              // 实验室功能
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('实验室功能')
+                    .fontFamily(this.appFontFamily('实验室功能'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('实验性开关：优先局域网控制、宽屏自动多栏、信息页更多内容')
+                    .fontFamily(this.appFontFamily('实验性开关'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.lightbulb'))
+                  .fontSize(18)
+                  .fontColor([HwColor.primary])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/LaboratoryPage' }).catch((): void => {
+                });
+              })
+
+              // 开发者诊断
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('开发者诊断')
+                    .fontFamily(this.appFontFamily('开发者诊断'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('应用与设备信息、诊断日志开关、导出或复制日志')
+                    .fontFamily(this.appFontFamily('应用与设备信息、诊断日志开关、导出或复制日志'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.wrench_and_screwdriver'))
+                  .fontSize(18)
+                  .fontColor([HwColor.primary])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/DeveloperDiagnosticsPage' }).catch((): void => {
+                });
+              })
             }
             .width('100%')
             .constraintSize({
