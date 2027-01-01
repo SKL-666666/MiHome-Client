@@ -9,6 +9,16 @@
 
 > 米居的能力边界：登录只支持米家扫码（网页 OAuth，拿到凭证后调用米家私有云 API 与局域网 miIO）；**不能给新设备配网**，新设备请先在官方米家 App 绑定；红外遥控器（`miir.*`）是单向通信，只能发指令不能读状态；纯蓝牙设备、摄像头直播、扫地机地图、OTA 暂不提供。
 
+## 界面预览
+
+| 首页（深色） | 智能 | 我的 | 设置 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/home_dark.jpg" width="230" alt="首页（深色）" /> | <img src="docs/images/smart_dark.jpg" width="230" alt="智能" /> | <img src="docs/images/mine_light.jpg" width="230" alt="我的" /> | <img src="docs/images/settings_light.jpg" width="230" alt="设置" /> |
+| 首页滚动 · 原生模糊顶栏 | 更多设置（二级设置目录） | 温湿度计详情 · 历史曲线 | 空气净化器详情 |
+| <img src="docs/images/home_blur.jpg" width="230" alt="首页滚动时原生模糊顶栏" /> | <img src="docs/images/more_settings_light.jpg" width="230" alt="更多设置" /> | <img src="docs/images/sensor_detail.png" width="230" alt="温湿度计详情与历史曲线" /> | <img src="docs/images/purifier_detail.png" width="230" alt="空气净化器详情" /> |
+
+> 截图均取自真机（HarmonyOS，1260×2720）。首页为 v1.6.0 移除「开启中」胶囊后的效果，滚动时标题栏下方为系统原生模糊带；温湿度计详情直接读取米家官方环境历史接口。
+
 ## 已实现的功能
 
 ### 账号与家庭
