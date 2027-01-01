@@ -3278,6 +3278,20 @@ export struct DeviceDetailPage {
       this.getUIContext().getRouter().pushUrl({ url: 'pages/WidgetManagePage' }).catch((): void => {
       });
     };
+    params.onTimer = () => {
+      const power = this.powerControlList.length > 0 ? this.powerControlList[0] : null;
+      this.getUIContext().getRouter().pushUrl({
+        url: 'pages/DeviceTimerPage',
+        params: {
+          did: this.did,
+          name: this.device !== null ? this.device.name : '设备',
+          siid: power !== null ? power.siid : -1,
+          piid: power !== null ? power.piid : -1,
+          label: power !== null ? power.label : '电源'
+        }
+      }).catch((): void => {
+      });
+    };
     params.hasSettings = this.actions.length > 0;
     params.onSettings = () => {
       this.showMoreSheet = true;
@@ -7385,6 +7399,7 @@ class DeviceMoreMenuParams {
   onFeedback: () => void = () => {};
   onCreateScene: () => void = () => {};
   onWidget: () => void = () => {};
+  onTimer: () => void = () => {};
   onSettings: () => void = () => {};
   onSplitChange: (on: boolean) => void = () => {};
   hasSettings: boolean = false;
@@ -7461,6 +7476,11 @@ function deviceMoreMenuBuilder(params: DeviceMoreMenuParams) {
       symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
     })
       .onClick(() => { params.onWidget(); })
+    MenuItem({
+      content: '设备定时',
+      symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.clock'))
+    })
+      .onClick(() => { params.onTimer(); })
     MenuItem({
       content: '帮助与反馈',
       symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.info_circle'))
