@@ -74,6 +74,7 @@ export struct AboutDevicePage {
   @Prop model: string = '';
   @Prop serial: string = '';
   @Prop firmware: string = '';
+  @State showUpgradeGuide: boolean = false;
   private scroller: Scroller = new Scroller();
   @StorageProp('statusBarHeight') statusBarHeight: number = 0;
 
@@ -161,6 +162,114 @@ export struct AboutDevicePage {
             })
             .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
             .clip(true)
+
+            // 固件升级说明 + 帮助与反馈
+            Column({ space: 0 }) {
+              Row({ space: 12 }) {
+                SymbolGlyph($r('sys.symbol.arrow_down_circle'))
+                  .fontSize(20)
+                  .fontColor([HwColor.primary])
+                Column({ space: 4 }) {
+                  Text('固件升级')
+                    .fontFamily(this.appFontFamily('固件升级'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text(`当前版本：${this.firmware.length > 0 ? this.firmware : '--'} · 点击查看升级说明`)
+                    .fontFamily(this.appFontFamily('固件升级说明'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph(this.showUpgradeGuide ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+                  .fontSize(16)
+                  .fontColor([MijiaOverviewCardText])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .onClick(() => {
+                this.showUpgradeGuide = !this.showUpgradeGuide;
+              })
+
+              if (this.showUpgradeGuide) {
+                Divider()
+                  .color('#14000000')
+                  .margin({ left: HwSpace.lg, right: HwSpace.lg })
+                Column({ space: 6 }) {
+                  Text('米居暂不提供固件 OTA：小米设备的固件升级协议未公开，无法在第三方客户端内安全完成升级。')
+                    .fontFamily(this.appFontFamily('固件升级提示'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(13)
+                    .fontColor(MijiaOverviewCardText)
+                  Text('升级步骤：')
+                    .fontFamily(this.appFontFamily('升级步骤'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(13)
+                    .fontColor(HwColor.textPrimary)
+                  Text('1. 打开官方米家 App，登录同一小米账号')
+                    .fontFamily(this.appFontFamily('升级步骤1'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(13)
+                    .fontColor(MijiaOverviewCardText)
+                  Text('2. 进入该设备详情页，点击右上角「⋯」')
+                    .fontFamily(this.appFontFamily('升级步骤2'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(13)
+                    .fontColor(MijiaOverviewCardText)
+                  Text('3. 选择「固件升级」并按提示完成升级')
+                    .fontFamily(this.appFontFamily('升级步骤3'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(13)
+                    .fontColor(MijiaOverviewCardText)
+                  Text('4. 升级完成后回到米居下拉刷新，设备信息页会显示新版本号')
+                    .fontFamily(this.appFontFamily('升级步骤4'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(13)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .width('100%')
+                .padding(HwSpace.lg)
+              }
+
+              Divider()
+                .color('#14000000')
+                .margin({ left: HwSpace.lg, right: HwSpace.lg })
+
+              Row({ space: 12 }) {
+                SymbolGlyph($r('sys.symbol.questionmark_circle'))
+                  .fontSize(20)
+                  .fontColor([HwColor.primary])
+                Text('帮助与反馈')
+                  .fontFamily(this.appFontFamily('帮助与反馈'))
+                  .fontWeight(this.appFontWeight())
+                  .fontSize(16)
+                  .fontColor(HwColor.textPrimary)
+                  .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.chevron_right'))
+                  .fontSize(16)
+                  .fontColor([MijiaOverviewCardText])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/FeedbackPage' }).catch((): void => {
+                });
+              })
+            }
+            .width('100%')
+            .borderRadius(HwRadius.card)
+            .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+            .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+            .border({
+              width: cardGlassBorderWidth(this.glassCardEnabled),
+              color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+            })
+            .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+            .clip(true)
+            .margin({ top: HwSpace.md })
 
             Blank().height(40)
           }
