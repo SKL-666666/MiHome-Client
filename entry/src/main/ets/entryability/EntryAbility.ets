@@ -64,6 +64,7 @@ export default class EntryAbility extends UIAbility {
     const showOverviewCards = AppSettingsStore.getBoolean('showOverviewCards', true);
     const preferLanControl = AppSettingsStore.getBoolean('preferLanControl', false);
     const harmonyShareEnabled = AppSettingsStore.getBoolean('harmonyShareEnabled', true);
+    const deviceNotifyEnabled = AppSettingsStore.getBoolean('deviceNotifyEnabled', true);
     const sortDevicesByRoom = AppSettingsStore.getBoolean('sortDevicesByRoom', false);
     const fontMode = AppSettingsStore.getString('fontMode', 'system');
     const fontFamilyEn = AppSettingsStore.getString('fontFamilyEn', 'system');
@@ -104,6 +105,7 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('showOverviewCards', showOverviewCards);
     AppStorage.setOrCreate('preferLanControl', preferLanControl);
     AppStorage.setOrCreate('harmonyShareEnabled', harmonyShareEnabled);
+    AppStorage.setOrCreate('deviceNotifyEnabled', deviceNotifyEnabled);
     AppStorage.setOrCreate('selectedHomeId', selectedHomeId);
     AppStorage.setOrCreate('selectedHomeName', selectedHomeName);
     AppStorage.setOrCreate('backgroundImage', backgroundImage);

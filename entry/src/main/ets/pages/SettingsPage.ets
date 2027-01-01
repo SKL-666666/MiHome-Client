@@ -75,6 +75,7 @@ struct SettingsPage {
   @StorageLink('hideOfflineDevices') hideOfflineDevices: boolean = false;
   @StorageLink('showOverviewCards') showOverviewCards: boolean = true;
   @StorageLink('preferLanControl') preferLanControl: boolean = false;
+  @StorageLink('deviceNotifyEnabled') deviceNotifyEnabled: boolean = true;
   @StorageLink('smartHoldingEnabled') smartHoldingEnabled: boolean = true;
   @StorageLink('harmonyShareEnabled') harmonyShareEnabled: boolean = true;
   @StorageProp('holdingHandStatusText') holdingHandStatusText: string = '自动识别中';
@@ -190,6 +191,9 @@ struct SettingsPage {
     this.infoRefreshInterval = '30';
     this.sortDevicesByRoom = false;
     this.preferLanControl = false;
+    AppStorage.setOrCreate('deviceNotifyEnabled', true);
+    AppSettingsStore.setBoolean('deviceNotifyEnabled', true);
+    this.deviceNotifyEnabled = true;
     this.wallpaperImage = '';
     this.clearMessage = '已清空所有记住的设置项';
   }
@@ -403,6 +407,40 @@ struct SettingsPage {
                 this.getUIContext().getRouter().pushUrl({ url: 'pages/WidgetManagePage' }).catch((): void => {
                 });
               })
+
+              // 设备通知提醒
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('设备通知提醒')
+                    .fontFamily(this.appFontFamily('设备通知提醒'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('设备离线/上线与事件变化时通过系统通知提醒，点击通知可直达设备详情')
+                    .fontFamily(this.appFontFamily('设备通知提醒说明'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                Toggle({ type: ToggleType.Switch, isOn: this.deviceNotifyEnabled })
+                  .selectedColor(HwColor.primary)
+                  .onChange((isOn: boolean) => {
+                    this.updateBoolean('deviceNotifyEnabled', isOn);
+                  })
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
 
               // 隐藏离线设备
               Row({ space: 12 }) {

@@ -31,6 +31,7 @@ import {
 import { Logger } from '../utils/Logger';
 import { translateMiotText } from '../components/CapabilityRenderer';
 import { DeviceOverrideStore } from '../storage/DeviceOverrideStore';
+import { AppSettingsStore } from '../storage/AppSettingsStore';
 
 const ENTRY_ABILITY_BUNDLE: string = 'com.miju.client';
 const ENTRY_ABILITY_NAME: string = 'EntryAbility';
@@ -59,6 +60,9 @@ export class DeviceNotificationService {
   }
 
   async publishForEvent(event: DeviceEvent): Promise<void> {
+    if (!AppSettingsStore.getBoolean('deviceNotifyEnabled', true)) {
+      return;
+    }
     const text = this.formatEvent(event);
     const deviceLabel = this.resolveDeviceLabel(event.did);
     const request: notificationManager.NotificationRequest = {
