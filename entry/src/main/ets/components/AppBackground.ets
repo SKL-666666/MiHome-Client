@@ -123,7 +123,13 @@ export struct AppBackground {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (this.activePreset() !== undefined) {
+      if (this.isDarkMode) {
+        // 深色模式统一使用纯黑底，避免与深色卡片混在一起分不清层次
+        Column()
+          .width('100%')
+          .height('100%')
+          .backgroundColor('#000000')
+      } else if (this.activePreset() !== undefined) {
         Column()
           .width('100%')
           .height('100%')

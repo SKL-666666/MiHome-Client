@@ -189,7 +189,7 @@ export struct HomeCloudSceneCard {
           .height(28)
           .padding({ left: 6, right: 8 })
           .borderRadius(14)
-          .backgroundColor(this.isDarkMode ? '#FFFFFF14' : '#F0F4F9')
+          .backgroundColor(this.isDarkMode ? '#1FFFFFFF' : '#F0F4F9')
           .alignItems(VerticalAlign.Center)
           .accessibilityText('执行')
           .onClick(() => {
@@ -213,7 +213,7 @@ export struct HomeCloudSceneCard {
     .width('100%')
     .padding({ left: 16, right: 16, top: 15, bottom: 13 })
     .borderRadius(20)
-    .backgroundColor(this.isDarkMode ? '#232323' : '#FFFFFF')
+    .backgroundColor(this.isDarkMode ? '#1C1C1E' : '#FFFFFF')
     .animation({ duration: 240, curve: Curve.EaseInOut })
   }
 

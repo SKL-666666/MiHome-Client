@@ -105,8 +105,8 @@ export function buildCardSystemMaterial(
   }
   try {
     const tint: ResourceColor = isAccent
-      ? (isDark ? '#6617426C' : '#55BCE6FF')
-      : (isDark ? '#5C1A2430' : '#66FFFFFF');
+      ? (isDark ? '#FF1B3A5C' : '#F2D6E9FB')
+      : (isDark ? '#FF1C1C1E' : '#F2FFFFFF');
     const lightOptions: uiMaterial.LightEffectOptions | null = immersiveLightEnabled
       ? { color: isDark ? '#9980C8FF' : '#CCFFFFFF' }
       : null;
@@ -207,33 +207,30 @@ export function deviceCardBackground(
   isAccent: boolean
 ): ResourceColor {
   if (!glassEnabled) {
-    return isAccent ? HwColor.accentFill : (isDark ? HwHomeCardDark : HwHomeCardLight);
+    return isAccent ? (isDark ? '#FF1B3A5C' : HwColor.accentFill) : (isDark ? '#FF1C1C1E' : '#FFFFFFFF');
   }
   if (isAccent) {
-    return isDark ? '#8C17426C' : '#9ED0ECFF';
+    return isDark ? '#F21B3A5C' : '#F2D6E9FB';
   }
-  return isDark ? '#781A2430' : '#7AFFFFFF';
+  return isDark ? '#F21C1C1E' : '#F2FFFFFF';
 }
 
 /** 通用概览 / 场景 / 通知卡片背景色 */
 export function surfaceCardBackground(glassEnabled: boolean, isDark: boolean): ResourceColor {
   if (!glassEnabled) {
-    return MijiaOverviewCard;
+    return isDark ? '#FF1C1C1E' : '#FFFFFFFF';
   }
-  return isDark ? '#781A2430' : '#7AFFFFFF';
+  return isDark ? '#F21C1C1E' : '#F2FFFFFF';
 }
 
 /** 玻璃高光描边颜色 */
 export function cardGlassBorderColor(glassEnabled: boolean, isDark: boolean): ResourceColor {
-  if (!glassEnabled || supportsApi26ImmersiveMaterial()) {
-    return Color.Transparent;
-  }
-  return isDark ? '#42FFFFFF' : '#B8FFFFFF';
+  return isDark ? '#26FFFFFF' : '#FFDDE5EF';
 }
 
 /** 玻璃高光描边宽度 */
 export function cardGlassBorderWidth(glassEnabled: boolean): number {
-  return (glassEnabled && !supportsApi26ImmersiveMaterial()) ? 1 : 0;
+  return 1;
 }
 
 /** 兼容既有导出 */

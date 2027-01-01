@@ -26,5 +26,6 @@
     ,"pages/NotificationSettingsPage"
     ,"pages/AccountSecurityPage"
     ,"pages/DeviceTimerPage"
+    ,"pages/MoreSettingsPage"
   ]
 }
