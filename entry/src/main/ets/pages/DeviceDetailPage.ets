@@ -3267,6 +3267,17 @@ export struct DeviceDetailPage {
     params.onFeedback = () => {
       this.getUIContext().getRouter().pushUrl({ url: 'pages/FeedbackPage' });
     };
+    params.onCreateScene = () => {
+      this.getUIContext().getRouter().pushUrl({
+        url: 'pages/SceneCreatePage',
+        params: { presetDid: this.did }
+      }).catch((): void => {
+      });
+    };
+    params.onWidget = () => {
+      this.getUIContext().getRouter().pushUrl({ url: 'pages/WidgetManagePage' }).catch((): void => {
+      });
+    };
     params.hasSettings = this.actions.length > 0;
     params.onSettings = () => {
       this.showMoreSheet = true;
@@ -7372,6 +7383,8 @@ class DeviceMoreMenuParams {
   onRename: () => void = () => {};
   onAbout: () => void = () => {};
   onFeedback: () => void = () => {};
+  onCreateScene: () => void = () => {};
+  onWidget: () => void = () => {};
   onSettings: () => void = () => {};
   onSplitChange: (on: boolean) => void = () => {};
   hasSettings: boolean = false;
@@ -7438,6 +7451,16 @@ function deviceMoreMenuBuilder(params: DeviceMoreMenuParams) {
       })
         .onClick(() => { params.onSettings(); })
     }
+    MenuItem({
+      content: '创建智能',
+      symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.plus'))
+    })
+      .onClick(() => { params.onCreateScene(); })
+    MenuItem({
+      content: '添加到桌面卡片',
+      symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
+    })
+      .onClick(() => { params.onWidget(); })
     MenuItem({
       content: '帮助与反馈',
       symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.info_circle'))

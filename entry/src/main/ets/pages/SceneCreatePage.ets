@@ -58,6 +58,8 @@ struct SceneCreatePage {
   @StorageLink('immersiveLightEnabled') immersiveLightEnabled: boolean = true;
   @StorageProp('navigationBarHeight') navigationBarHeight: number = 0;
   @StorageLink('selectedHomeId') selectedHomeId: string = '';
+  /** 从设备详情「创建智能」进入时预选的设备 did */
+  private presetDid: string = '';
 
   @State sceneName: string = '';
   @State actions: LocalSceneAction[] = [];
@@ -94,6 +96,9 @@ struct SceneCreatePage {
   private pickerRequest: number = 0;
 
   aboutToAppear(): void {
+    const params = this.getUIContext().getRouter().getParams() as Record<string, Object> | undefined;
+    const preset = params !== undefined ? String(params['presetDid'] ?? '') : '';
+    this.presetDid = preset;
     this.loadDevices();
   }
 
@@ -152,6 +157,18 @@ struct SceneCreatePage {
         return a.roomName.localeCompare(b.roomName);
       });
       this.devices = DeviceRemovalStore.filter(list);
+      if (this.presetDid.length > 0) {
+        const wantDid = this.presetDid;
+        this.presetDid = '';
+        const target = map[wantDid];
+        const inList = this.devices.some((item: XiaomiDevice) => item.did === wantDid);
+        if (target !== undefined && target.online && inList) {
+          await this.pickDevice(target);
+          this.showDeviceSheet = true;
+        } else {
+          this.message = '该设备当前不可用（离线或不在当前家庭），请手动选择设备';
+        }
+      }
     } catch (err) {
       this.message = '加载设备失败，请检查网络后重试';
     } finally {
