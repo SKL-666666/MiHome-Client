@@ -2,7 +2,7 @@
   "color": [
     {
       "name": "start_window_background",
-      "value": "#11161C"
+      "value": "#000000"
     },
     { "name": "zhiju_primary", "value": "#34B6F2" },
     { "name": "zhiju_accent_text", "value": "#8CDAFF" },

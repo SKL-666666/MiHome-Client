@@ -211,6 +211,8 @@ struct HomePage {
   @Provide('pageInfos') pageInfos: NavPathStack = new NavPathStack();
   private tabsController: HdsTabsController = new HdsTabsController();
   private homeScroller: Scroller = new Scroller();
+  /** 首页列表是否已向下滚动：用于在原生标题栏下方追加一段原生模糊带，避免房间胶囊文字与卡片重叠 */
+  @State private homeHeaderScrolled: boolean = false;
   private mineScroller: Scroller = new Scroller();
   private smartScroller: Scroller = new Scroller();
   private alertScroller: Scroller = new Scroller();
@@ -3414,14 +3416,6 @@ struct HomePage {
       cardKeys: [],
       count: cards.length
     });
-    chips.push({
-      key: ROOM_ACTIVE_KEY,
-      name: '开启中',
-      roomId: '',
-      dids: [],
-      cardKeys: [],
-      count: 0
-    });
     const source = this.allVisibleDevices;
     const candidates: RoomCandidate[] = [];
     const knownNames = new Set<string>();
@@ -3516,6 +3510,10 @@ struct HomePage {
       });
     }
     this.roomChips = this.sortRoomChipsByPreference(chips);
+    // 首页房间胶囊不再包含「开启中」，旧会话若停留在该筛选则回到全屋
+    if (this.selectedRoomKey === ROOM_ACTIVE_KEY) {
+      this.selectedRoomKey = ROOM_ALL_KEY;
+    }
   }
 
   private cardLocation(card: HomeCard): string {
@@ -6973,6 +6971,12 @@ struct HomePage {
           .align(this.cardsFromTop ? Alignment.Top : Alignment.Center)
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
+          .onDidScroll((_xOffset: number, yOffset: number, _scrollState: ScrollState): void => {
+            const scrolled = yOffset > 8;
+            if (scrolled !== this.homeHeaderScrolled) {
+              this.homeHeaderScrolled = scrolled;
+            }
+          })
         }
         .width('100%')
         .layoutWeight(1)
@@ -6986,6 +6990,15 @@ struct HomePage {
       }
       .width('100%')
       .height('100%')
+      // 原生标题栏下方追加的模糊带：滚动后显示，把滑到标题栏下的房间胶囊/卡片顶部一起模糊掉
+      if (!this.isWideScreen && !this.isWearable && this.homeHeaderScrolled) {
+        Column()
+          .width('100%')
+          .height(52)
+          .position({ x: 0, y: this.tabHeaderHeight() - 8 })
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
+          .hitTestBehavior(HitTestMode.None)
+      }
     }
     .width('100%')
     .height('100%')
