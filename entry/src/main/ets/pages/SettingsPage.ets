@@ -442,6 +442,42 @@ struct SettingsPage {
               .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
               .clip(true)
 
+              // 通知管理
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('通知管理')
+                    .fontFamily(this.appFontFamily('通知管理'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('在线/离线、设备事件、操作结果分类通知，并可发送测试通知')
+                    .fontFamily(this.appFontFamily('通知管理说明'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.chevron_right'))
+                  .fontSize(16)
+                  .fontColor([MijiaOverviewCardText])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/NotificationSettingsPage' }).catch((): void => {
+                });
+              })
+
               // 隐藏离线设备
               Row({ space: 12 }) {
                 Column({ space: 4 }) {

@@ -65,6 +65,9 @@ export default class EntryAbility extends UIAbility {
     const preferLanControl = AppSettingsStore.getBoolean('preferLanControl', false);
     const harmonyShareEnabled = AppSettingsStore.getBoolean('harmonyShareEnabled', true);
     const deviceNotifyEnabled = AppSettingsStore.getBoolean('deviceNotifyEnabled', true);
+    const notifyDeviceOnlineOffline = AppSettingsStore.getBoolean('notifyDeviceOnlineOffline', true);
+    const notifyDeviceEvents = AppSettingsStore.getBoolean('notifyDeviceEvents', true);
+    const notifyActionResult = AppSettingsStore.getBoolean('notifyActionResult', true);
     const sortDevicesByRoom = AppSettingsStore.getBoolean('sortDevicesByRoom', false);
     const fontMode = AppSettingsStore.getString('fontMode', 'system');
     const fontFamilyEn = AppSettingsStore.getString('fontFamilyEn', 'system');
@@ -106,6 +109,9 @@ export default class EntryAbility extends UIAbility {
     AppStorage.setOrCreate('preferLanControl', preferLanControl);
     AppStorage.setOrCreate('harmonyShareEnabled', harmonyShareEnabled);
     AppStorage.setOrCreate('deviceNotifyEnabled', deviceNotifyEnabled);
+    AppStorage.setOrCreate('notifyDeviceOnlineOffline', notifyDeviceOnlineOffline);
+    AppStorage.setOrCreate('notifyDeviceEvents', notifyDeviceEvents);
+    AppStorage.setOrCreate('notifyActionResult', notifyActionResult);
     AppStorage.setOrCreate('selectedHomeId', selectedHomeId);
     AppStorage.setOrCreate('selectedHomeName', selectedHomeName);
     AppStorage.setOrCreate('backgroundImage', backgroundImage);

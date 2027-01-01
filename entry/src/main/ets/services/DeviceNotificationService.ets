@@ -63,6 +63,16 @@ export class DeviceNotificationService {
     if (!AppSettingsStore.getBoolean('deviceNotifyEnabled', true)) {
       return;
     }
+    if ((event.type === 'device_offline' || event.type === 'device_online')
+      && !AppSettingsStore.getBoolean('notifyDeviceOnlineOffline', true)) {
+      return;
+    }
+    if (event.type === 'event' && !AppSettingsStore.getBoolean('notifyDeviceEvents', true)) {
+      return;
+    }
+    if (event.type === 'action_result' && !AppSettingsStore.getBoolean('notifyActionResult', true)) {
+      return;
+    }
     const text = this.formatEvent(event);
     const deviceLabel = this.resolveDeviceLabel(event.did);
     const request: notificationManager.NotificationRequest = {

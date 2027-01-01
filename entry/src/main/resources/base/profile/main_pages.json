@@ -23,5 +23,6 @@
     "pages/PrivacyPermissionsPage",
     "pages/LaboratoryPage",
     "pages/DeveloperDiagnosticsPage"
+    ,"pages/NotificationSettingsPage"
   ]
 }
