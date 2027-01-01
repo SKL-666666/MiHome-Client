@@ -11,13 +11,19 @@
 
 ## 界面预览
 
-| 首页（深色） | 智能 | 我的 | 设置 |
+| 首页（浅色） | 首页（深色） | 智能 · 探索 | 智能 · 我的智能 |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/images/home_dark.jpg" width="230" alt="首页（深色）" /> | <img src="docs/images/smart_dark.jpg" width="230" alt="智能" /> | <img src="docs/images/mine_light.jpg" width="230" alt="我的" /> | <img src="docs/images/settings_light.jpg" width="230" alt="设置" /> |
-| 首页滚动 · 原生模糊顶栏 | 更多设置（二级设置目录） | 温湿度计详情 · 历史曲线 | 空气净化器详情 |
-| <img src="docs/images/home_blur.jpg" width="230" alt="首页滚动时原生模糊顶栏" /> | <img src="docs/images/more_settings_light.jpg" width="230" alt="更多设置" /> | <img src="docs/images/sensor_detail.png" width="230" alt="温湿度计详情与历史曲线" /> | <img src="docs/images/purifier_detail.png" width="230" alt="空气净化器详情" /> |
+| <img src="docs/images/home_light.jpg" width="220" alt="首页（浅色）" /> | <img src="docs/images/home_dark.jpg" width="220" alt="首页（深色）" /> | <img src="docs/images/smart_explore.jpg" width="220" alt="智能 · 探索" /> | <img src="docs/images/smart_mine.jpg" width="220" alt="智能 · 我的智能" /> |
+| **信息** | **我的** | **设置** | **耗材中心** |
+| <img src="docs/images/info.jpg" width="220" alt="信息" /> | <img src="docs/images/mine.jpg" width="220" alt="我的" /> | <img src="docs/images/settings.jpg" width="220" alt="设置" /> | <img src="docs/images/consumables.jpg" width="220" alt="耗材中心" /> |
+| **温湿度计详情 · 历史曲线** | **空气净化器详情** | **智能面板详情** | **创建智能** |
+| <img src="docs/images/sensor_detail.jpg" width="220" alt="温湿度计详情与历史曲线" /> | <img src="docs/images/purifier_detail.jpg" width="220" alt="空气净化器详情" /> | <img src="docs/images/panel_detail.jpg" width="220" alt="智能面板详情" /> | <img src="docs/images/scene_create.jpg" width="220" alt="创建智能" /> |
 
-> 截图均取自真机（HarmonyOS，1260×2720）。首页为 v1.6.0 移除「开启中」胶囊后的效果，滚动时标题栏下方为系统原生模糊带；温湿度计详情直接读取米家官方环境历史接口。
+| 语音控制 · 小艺（快捷指令） | 中枢与网关 |
+| :---: | :---: |
+| <img src="docs/images/voice_control.jpg" width="220" alt="语音控制 · 小艺" /> | <img src="docs/images/gateways.jpg" width="220" alt="中枢与网关" /> |
+
+> 以上均为真机实拍截图（HarmonyOS，1260 宽）。首页为 v1.6.0 去掉「开启中」胶囊后的新版卡片：在线可控设备高亮电源圆钮、离线/只读设备深色安静卡；深色模式纯黑底 + 描边卡片；温湿度计历史曲线直接读取米家官方环境历史接口。
 
 ## 已实现的功能
 
