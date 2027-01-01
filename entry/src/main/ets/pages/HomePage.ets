@@ -382,9 +382,12 @@ struct HomePage {
   private homeStateTimer: number = -1;
   private homePageVisible: boolean = false;
   @State quickModeVersion: number = 0;
+  /** 单手布局在进入页面时锁定一次，避免智感握姿传感器抖动导致首页卡片按钮/贴图左右闪烁 */
+  @State homeLeftHandMode: boolean = false;
 
   aboutToAppear(): void {
     this.homePageVisible = true;
+    this.homeLeftHandMode = this.smartHoldingEnabled && this.holdingHandSide === 'left';
     const initialPendingTab = AppStorage.get<number>('pendingHomeTab');
     if (initialPendingTab === undefined || initialPendingTab < 0) {
       this.activeTab = this.resolveDefaultHomeTab();
@@ -446,6 +449,7 @@ struct HomePage {
 
   onPageShow(): void {
     this.homePageVisible = true;
+    this.homeLeftHandMode = this.smartHoldingEnabled && this.holdingHandSide === 'left';
     if (this.activeTab === 0) {
       this.startHomeSilentRefreshTimer();
     }
@@ -4800,7 +4804,7 @@ struct HomePage {
         isDarkMode: this.isDarkMode,
         glassCardEnabled: this.glassCardEnabled,
         immersiveLightEnabled: this.immersiveLightEnabled,
-        leftHandMode: this.smartHoldingEnabled && this.holdingHandSide === 'left',
+        leftHandMode: this.homeLeftHandMode,
         nameFontFamily: this.appFontFamily(this.cardName(card)),
         textPrimaryColor: this.homeLayout === 'scenes' && this.isDarkMode ? '#F6F9FF' : this.textPrimaryColor(),
         textSecondaryColor: this.homeLayout === 'scenes' && this.isDarkMode ? '#C4CEDB' : this.textSecondaryColor(),
@@ -4974,7 +4978,7 @@ struct HomePage {
     Column({ space: this.homeLayout === 'classic' ? 12 : 10 }) {
       Blank().height(this.isWideScreen ? 12 : (this.isWearable ? this.topOffset() : 4))
 
-      if (!this.isWearable && this.roomChips.length > 1 && (this.isWideScreen || this.homeLayout === 'scenes')) {
+      if (!this.isWearable && this.roomChips.length > 1) {
         this.roomChipBar()
       }
 
@@ -6231,7 +6235,7 @@ struct HomePage {
       isDarkMode: this.isDarkMode,
       glassCardEnabled: this.glassCardEnabled,
       immersiveLightEnabled: this.immersiveLightEnabled,
-      leftHandMode: this.smartHoldingEnabled && this.holdingHandSide === 'left',
+      leftHandMode: this.homeLeftHandMode,
       onDelete: () => {
         this.confirmDeleteLocalScene(scene);
       },
@@ -6253,7 +6257,7 @@ struct HomePage {
       isDarkMode: this.isDarkMode,
       glassCardEnabled: this.glassCardEnabled,
       immersiveLightEnabled: this.immersiveLightEnabled,
-      leftHandMode: this.smartHoldingEnabled && this.holdingHandSide === 'left',
+      leftHandMode: this.homeLeftHandMode,
       sceneEnabled: scene.isEnabled,
       showEnabledToggle: scene.type === 'auto',
       toggleBusy: this.sceneToggleBusyId === scene.sceneId,
@@ -6958,7 +6962,7 @@ struct HomePage {
           Scroll(this.homeScroller) {
             Column() {
               if (!this.isWearable && !this.isWideScreen) {
-                Blank().height(this.homeHeaderHeight())
+                Blank().height(this.tabHeaderHeight())
               }
               this.homeTabContent()
             }
@@ -6982,71 +6986,11 @@ struct HomePage {
       }
       .width('100%')
       .height('100%')
-      if (!this.isWideScreen && !this.isWearable) {
-        this.homeHeader()
-      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
     .layoutWeight(this.isWearable ? 1 : 0)
-  }
-
-  /** 智能 / 信息 / 我的 顶栏（自绘，带毛玻璃模糊与渐变遮罩，替代原生透明标题栏避免文字重叠） */
-  @Builder
-  tabHeaderOverlay() {
-    Column() {
-      Row({ space: 4 }) {
-        Row({ space: 2 }) {
-          Text(this.activeTab === 1
-            ? (this.selectedHomeName.length > 0 ? this.selectedHomeName : '智能')
-            : (this.activeTab === 2 ? '信息' : '我的'))
-            .fontFamily(this.appFontFamily(this.activeTab === 1
-              ? (this.selectedHomeName.length > 0 ? this.selectedHomeName : '智能')
-              : (this.activeTab === 2 ? '信息' : '我的')))
-            .fontSize(24)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.isDarkMode ? '#F2F4F7' : '#181C24')
-            .maxLines(1)
-          if (this.activeTab === 1) {
-            SymbolGlyph($r('sys.symbol.chevron_down'))
-              .fontSize(16)
-              .fontColor([this.isDarkMode ? '#B8C0CC' : '#5A6470'])
-          }
-        }
-        .onClick(() => {
-          if (this.activeTab === 1) {
-            this.homeSheetKind = 'family';
-            this.showHomeSheet = true;
-          }
-        })
-        Blank()
-        if (this.activeTab === 1) {
-          Stack({ alignContent: Alignment.Center }) {
-            SymbolGlyph($r('sys.symbol.plus'))
-              .fontSize(20)
-              .fontColor([this.isDarkMode ? '#F2F4F7' : '#181C24'])
-          }
-          .width(36)
-          .height(36)
-          .borderRadius(18)
-          .backgroundColor(this.isDarkMode ? '#26FFFFFF' : '#140F172A')
-          .onClick(() => {
-            FeedbackLogService.recordOperation('UI', '智能页右上角创建智能');
-            this.openSceneCreatePage();
-          })
-        }
-      }
-      .width('100%')
-      .height(56)
-      .padding({ left: 20, right: 20 })
-      .alignItems(VerticalAlign.Center)
-    }
-    .width('100%')
-    .height(this.tabHeaderHeight())
-    .padding({ top: this.statusBarHeight })
-    .backgroundColor(this.isDarkMode ? '#B3000000' : '#CCF2F6FB')
-    .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
   }
 
   @Builder
@@ -7388,10 +7332,6 @@ struct HomePage {
         ForEach([this.isDarkMode], (dark: boolean) => {
           this.tabContent()
         }, (dark: boolean) => String(dark))
-
-        if (!this.isWearable && !this.isWideScreen && this.activeTab !== 0) {
-          this.tabHeaderOverlay()
-        }
       }
       .width('100%')
       .height('100%')
@@ -7415,10 +7355,10 @@ struct HomePage {
       style: gradientBlurStyle(this.isDarkMode, this.useOfficialHomeSkin()),
       content: {
         title: {
-          mainTitle: this.activeTab === 1 && this.selectedHomeName.length > 0
+          mainTitle: this.pageTitle(),
+          subTitle: this.activeTab === 1 && this.selectedHomeName.length > 0
             ? this.selectedHomeName
-            : this.pageTitle(),
-          subTitle: undefined
+            : undefined
         },
         menu: this.activeTab === 0 ? {
           value: [
@@ -7504,7 +7444,7 @@ struct HomePage {
       }
     })
     .titleMode(HdsNavigationTitleMode.MINI)
-    .hideTitleBar(this.isWearable || !this.isWideScreen)
+    .hideTitleBar(this.isWearable)
     .hideBackButton(true)
     .hideToolBar(true, true)
     .bindToScrollable([this.homeScroller, this.smartScroller, this.alertScroller, this.mineScroller])

@@ -8,7 +8,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
+import { HdsNavigation, HdsNavigationTitleMode, IconStyleMode } from '@kit.UIDesignKit';
 import { gradientBlurStyle } from '../utils/NavTitleBar';
 import { common } from '@kit.AbilityKit';
 import { resolveAppFontFamily } from '../utils/CustomFonts';
@@ -452,16 +452,26 @@ struct SettingsPage {
         }
         .width('100%')
         .height('100%')
-        .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
       }
       .width('100%')
       .height('100%')
+      .backgroundColor(this.isDarkMode ? HwColor.backgroundDark : HwColor.background)
+      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
     .titleBar({
       avoidLayoutSafeArea: true,
       style: gradientBlurStyle(this.isDarkMode),
       content: {
-        title: { mainTitle: '设置', subTitle: undefined }
+        title: { mainTitle: '设置', subTitle: undefined },
+        backIcon: {
+          label: '返回',
+          icon: $r('sys.symbol.chevron_backward'),
+          type: IconStyleMode.NORMAL,
+          isEnabled: true,
+          action: () => {
+            this.getUIContext().getRouter().back();
+          }
+        }
       }
     })
     .titleMode(HdsNavigationTitleMode.MINI)
