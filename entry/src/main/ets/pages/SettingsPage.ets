@@ -1088,6 +1088,42 @@ struct SettingsPage {
                 this.confirmClearCache();
               })
 
+              // 账号与安全
+              Row({ space: 12 }) {
+                Column({ space: 4 }) {
+                  Text('账号与安全')
+                    .fontFamily(this.appFontFamily('账号与安全'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(16)
+                    .fontColor(HwColor.textPrimary)
+                  Text('查看登录账号、凭证状态与安全说明，或退出登录')
+                    .fontFamily(this.appFontFamily('账号与安全说明'))
+                    .fontWeight(this.appFontWeight())
+                    .fontSize(12)
+                    .fontColor(MijiaOverviewCardText)
+                }
+                .alignItems(HorizontalAlign.Start)
+                .layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.chevron_right'))
+                  .fontSize(16)
+                  .fontColor([MijiaOverviewCardText])
+              }
+              .width('100%')
+              .padding(HwSpace.lg)
+              .borderRadius(HwRadius.card)
+              .backgroundColor(surfaceCardBackground(this.glassCardEnabled, this.isDarkMode))
+              .backgroundBlurStyle(cardBlurStyle(this.glassCardEnabled, this.isDarkMode))
+              .border({
+                width: cardGlassBorderWidth(this.glassCardEnabled),
+                color: cardGlassBorderColor(this.glassCardEnabled, this.isDarkMode)
+              })
+              .attributeModifier(cardMaterialModifier(this.glassCardEnabled, this.immersiveLightEnabled, this.isDarkMode, false, false))
+              .clip(true)
+              .onClick(() => {
+                this.getUIContext().getRouter().pushUrl({ url: 'pages/AccountSecurityPage' }).catch((): void => {
+                });
+              })
+
               // 隐私与权限说明
               Row({ space: 12 }) {
                 Column({ space: 4 }) {

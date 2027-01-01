@@ -24,5 +24,6 @@
     "pages/LaboratoryPage",
     "pages/DeveloperDiagnosticsPage"
     ,"pages/NotificationSettingsPage"
+    ,"pages/AccountSecurityPage"
   ]
 }
