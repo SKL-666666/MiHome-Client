@@ -68,6 +68,14 @@ export class XiaomiDataService {
   private readonly lanSessionSignatures: Map<string, string> = new Map();
   private readonly homeMembersCache: Map<string, XiaomiHomeMember[]> = new Map();
 
+  /** 供 P2P 视频引擎复用同一套米家云端签名请求。 */
+  getMijiaClient(): MijiaApiClient {
+    if (this.mijiaClient === null) {
+      throw new Error('米家账号尚未登录');
+    }
+    return this.mijiaClient;
+  }
+
   async ensureReady(): Promise<void> {
     if (this.mijiaClient !== null && this.mijiaAuth !== null) {
       return;

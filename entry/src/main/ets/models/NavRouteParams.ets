@@ -34,6 +34,14 @@ export class DeviceManageRouteParam {
   }
 }
 
+export class VideoPlayerRouteParam {
+  readonly did: string;
+
+  constructor(did: string) {
+    this.did = did;
+  }
+}
+
 export class AboutDeviceRouteParam {
   readonly name: string;
   readonly manufacturer: string;

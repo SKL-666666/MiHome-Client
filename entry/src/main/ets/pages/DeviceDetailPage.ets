@@ -68,7 +68,7 @@ import { Logger } from '../utils/Logger';
 import { HwColor, HwRadius, HwSpace, HwSurfaceDark, HwSurfaceLight, MijiaOverviewCard, MijiaOverviewCardPressed, MijiaOverviewCardText, MijiaOverviewCardValue, MijiaSheetBackground } from '../utils/DesignTokens';
 import { AppBackground } from '../components/AppBackground';
 import { IconCircleButton } from '../components/IconCircleButton';
-import { AboutDeviceRouteParam, DeviceDetailRouteParam } from '../models/NavRouteParams';
+import { AboutDeviceRouteParam, DeviceDetailRouteParam, VideoPlayerRouteParam } from '../models/NavRouteParams';
 import { RoomStore, UserRoom } from '../storage/RoomStore';
 import { AppSettingsStore } from '../storage/AppSettingsStore';
 import { tankDays, tankRangeValid, tankColorChannel, tankFilterText, tankLabels, tankMask, tankReading, tankSectionNames, tankTempSaveOrder, tankWarningBits,
@@ -317,23 +317,31 @@ export struct DeviceDetailPage {
         .objectFit(ImageFit.Contain)
 
       Column({ space: 2 }) {
-        Text('暂不支持实时视频画面')
+        Text('观看实时画面')
           .fontSize(14)
           .fontWeight(FontWeight.Medium)
           .fontColor(HwColor.textPrimary)
-        Text('受限于米家私有视频流协议，当前仅支持基础开关、状态与参数控制。')
+        Text('通过米家云端配对 + CS2 中继 P2P 拉取直播流，点击进入。')
           .fontSize(12)
           .lineHeight(18)
           .fontColor(HwColor.textSecondary)
       }
       .alignItems(HorizontalAlign.Start)
       .layoutWeight(1)
+      SymbolGlyph($r('sys.symbol.chevron_forward'))
+        .fontSize(16)
+        .fontColor([HwColor.textSecondary])
     }
     .width('100%')
     .padding(14)
     .borderRadius(HwRadius.large)
     .backgroundColor(this.isDarkMode ? HwSurfaceDark : HwSurfaceLight)
     .alignItems(VerticalAlign.Center)
+    .onClick(() => {
+      if (this.device !== null) {
+        this.pageInfos.pushPathByName('videoPlayer', new VideoPlayerRouteParam(this.device.did));
+      }
+    })
   }
 
   private detailPadding(): number {
