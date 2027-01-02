@@ -29,6 +29,7 @@
       "description": "$string:scene_widget_desc",
       "src": "./ets/widget/pages/SceneWidgetCard.ets",
       "uiSyntax": "arkts",
+      "formConfigAbility": "ability://EntryFormEditAbility",
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true

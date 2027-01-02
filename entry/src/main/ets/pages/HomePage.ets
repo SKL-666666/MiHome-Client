@@ -3238,31 +3238,12 @@ struct HomePage {
     });
   }
 
-  /** 首页长按设备卡片 → 添加到桌面卡片：把设备固定到当前已发布的所有设备卡片（1×2 / 2×2 / 2×4） */
+  /** 首页长按设备卡片 → 添加到卡片选择器：加入设备池，桌面卡片「编辑」里即可选用 */
   private addDeviceToWidget(did: string): void {
     const context = this.getUIContext().getHostContext() as common.Context;
-    const forms: string[] = [];
-    for (const compact of [false, true]) {
-      for (const id of WidgetSyncService.deviceFormIds(context, compact)) {
-        if (!forms.includes(id)) {
-          forms.push(id);
-        }
-      }
-    }
-    for (const id of WidgetSyncService.deviceFormIdsByDimension(context, 1)) {
-      if (!forms.includes(id)) {
-        forms.push(id);
-      }
-    }
-    if (forms.length === 0) {
-      this.getUIContext().getPromptAction().showToast({ message: '请先在桌面添加米居卡片' });
-      return;
-    }
-    for (const id of forms) {
-      WidgetSyncService.pinDeviceToForm(context, id, did);
-    }
+    WidgetSyncService.addDeviceToPool(context, did);
     Haptic.soft();
-    this.getUIContext().getPromptAction().showToast({ message: '已添加到桌面卡片' });
+    this.getUIContext().getPromptAction().showToast({ message: '已添加到卡片选择器，可在桌面卡片「编辑」里选用' });
   }
 
   /** 智能页长按场景卡片 → 添加到桌面卡片：把场景放到场景卡片最前面 */
@@ -3270,7 +3251,7 @@ struct HomePage {
     const context = this.getUIContext().getHostContext() as common.Context;
     WidgetSyncService.pinSceneToWidget(context, sceneId);
     Haptic.soft();
-    this.getUIContext().getPromptAction().showToast({ message: '已添加到桌面卡片' });
+    this.getUIContext().getPromptAction().showToast({ message: '已添加到场景卡片，点击卡片上的「执行」即可运行' });
   }
 
   @Builder
@@ -3297,7 +3278,7 @@ struct HomePage {
           this.toggleDeviceFavorite(device.did);
         })
       MenuItem({
-        content: '添加到桌面卡片',
+        content: '添加到卡片选择器',
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
       })
         .onClick(() => {

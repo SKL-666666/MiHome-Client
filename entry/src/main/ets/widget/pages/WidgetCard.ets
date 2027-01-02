@@ -18,6 +18,7 @@ struct WidgetCard {
   @LocalStorageProp('dev1Did') dev1Did: string = '';
   @LocalStorageProp('dev1Name') dev1Name: string = '打开 米居';
   @LocalStorageProp('dev1Sub') dev1Sub: string = '点击查看设备';
+  @LocalStorageProp('dev1Room') dev1Room: string = '';
   @LocalStorageProp('dev1CanToggle') dev1CanToggle: boolean = false;
   @LocalStorageProp('dev1Known') dev1Known: boolean = false;
   @LocalStorageProp('dev1IsOn') dev1IsOn: boolean = false;
@@ -25,6 +26,9 @@ struct WidgetCard {
   @LocalStorageProp('sensorTemp') sensorTemp: string = '';
   @LocalStorageProp('sensorHum') sensorHum: string = '';
   @LocalStorageProp('sensorTime') sensorTime: string = '';
+  @LocalStorageProp('homeName') homeName: string = '我的家庭';
+  @LocalStorageProp('onlineCount') onlineCount: number = 0;
+  @LocalStorageProp('totalCount') totalCount: number = 0;
 
   private openApp(deviceDid: string): void {
     if (deviceDid.length > 0) {
@@ -86,12 +90,45 @@ struct WidgetCard {
     return (isOn || (!canToggle && hasSensor)) ? FontWeight.Medium : FontWeight.Normal;
   }
 
+  private stateLabel(): string {
+    if (this.dev1Did.length === 0) {
+      return '暂无设备';
+    }
+    if (!this.dev1CanToggle) {
+      return this.dev1HasSensor ? '环境读数' : '暂不支持开关';
+    }
+    if (!this.dev1Known) {
+      return '状态读取中';
+    }
+    return this.dev1IsOn ? '已开启' : '已关闭';
+  }
+
+  private stateBigColor(): ResourceColor {
+    if (this.dev1CanToggle && this.dev1Known && this.dev1IsOn) {
+      return $r('app.color.widget_success');
+    }
+    if (this.dev1HasSensor && !this.dev1CanToggle) {
+      return $r('app.color.widget_accent_text');
+    }
+    return $r('app.color.widget_text_primary');
+  }
+
+  private displayRooms(): string {
+    if (this.totalCount <= 0) {
+      return this.homeName;
+    }
+    if (this.onlineCount < this.totalCount) {
+      return `${this.homeName} · 在线 ${this.onlineCount}/${this.totalCount}`;
+    }
+    return this.homeName;
+  }
+
   @Builder
-  statusRow(subFontSize: number) {
-    Row({ space: 6 }) {
+  statusRow(subFontSize: number, dotSize: number) {
+    Row({ space: subFontSize >= 12 ? 6 : 4 }) {
       Circle()
-        .width(8)
-        .height(8)
+        .width(dotSize)
+        .height(dotSize)
         .fill(this.subDotColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
       Text(this.dev1Sub)
         .fontSize(subFontSize)
@@ -132,16 +169,16 @@ struct WidgetCard {
         .fontWeight(FontWeight.Bold)
         .fontColor(isOn && known ? '#FFFFFF' : $r('app.color.widget_text_primary'))
     }
-    .width(this.isCompact ? 34 : (this.isStrip ? 30 : 42))
-    .height(this.isCompact ? 34 : (this.isStrip ? 30 : 42))
+    .width(this.isCompact ? 34 : (this.isStrip ? 28 : 42))
+    .height(this.isCompact ? 34 : (this.isStrip ? 28 : 42))
     .responseRegion({
       x: this.isCompact ? -5 : (this.isStrip ? -6 : -3),
       y: this.isCompact ? -5 : (this.isStrip ? -6 : -3),
-      width: this.isCompact ? 44 : (this.isStrip ? 42 : 48),
-      height: this.isCompact ? 44 : (this.isStrip ? 42 : 48)
+      width: this.isCompact ? 44 : (this.isStrip ? 40 : 48),
+      height: this.isCompact ? 44 : (this.isStrip ? 40 : 48)
     })
     .accessibilityText('切换电源')
-    .borderRadius(this.isCompact ? 17 : (this.isStrip ? 15 : 21))
+    .borderRadius(this.isCompact ? 17 : (this.isStrip ? 14 : 21))
     .backgroundColor(isOn && known ? $r('app.color.widget_selected') : $r('app.color.widget_control'))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
@@ -150,7 +187,7 @@ struct WidgetCard {
     })
   }
 
-  // 2x2 纯传感器卡片：沿用大号读数布局，补充图标并适配深色模式。
+  // 2x2 纯传感器卡片：大号读数布局。
   @Builder
   compactSensorCard() {
     Column({ space: 4 }) {
@@ -225,13 +262,13 @@ struct WidgetCard {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-        this.statusRow(12)
+        this.statusRow(12, 7)
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
 
       Row() {
-        this.deviceIconBlock(34, 23, 12)
+        this.deviceIconBlock(36, 24, 12)
         if (this.dev1CanToggle) {
           this.powerToggleButton(this.dev1Did, this.dev1IsOn, this.dev1Known)
         }
@@ -253,66 +290,47 @@ struct WidgetCard {
     })
   }
 
-  // 2x4 大卡片中的温度读数胶囊（直接读取状态变量，保证读数刷新）。
+  // 2x4 卡片里的传感器读数块：标签 + 大号数值。
   @Builder
-  sensorTempChip() {
-    Row({ space: 5 }) {
-      Text('温度')
-        .fontSize(12)
-        .fontWeight(FontWeight.Medium)
+  sensorStatBlock(label: string, value: string) {
+    Column({ space: 1 }) {
+      Text(label)
+        .fontSize(11)
+        .lineHeight(14)
         .fontColor($r('app.color.widget_text_secondary'))
         .maxLines(1)
-      Text(this.sensorTemp)
-        .fontSize(14)
+      Text(value)
+        .fontSize(21)
+        .lineHeight(27)
         .fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.widget_text_primary'))
         .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
     }
-    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-    .borderRadius(11)
+    .layoutWeight(1)
+    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+    .borderRadius(14)
     .backgroundColor($r('app.color.widget_tile'))
     .border({ width: 1, color: $r('app.color.widget_stroke') })
-    .alignItems(VerticalAlign.Center)
+    .alignItems(HorizontalAlign.Start)
   }
 
-  // 2x4 大卡片中的湿度读数胶囊。
-  @Builder
-  sensorHumChip() {
-    Row({ space: 5 }) {
-      Text('湿度')
-        .fontSize(12)
-        .fontWeight(FontWeight.Medium)
-        .fontColor($r('app.color.widget_text_secondary'))
-        .maxLines(1)
-      Text(this.sensorHum)
-        .fontSize(14)
-        .fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.widget_text_primary'))
-        .maxLines(1)
-    }
-    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-    .borderRadius(11)
-    .backgroundColor($r('app.color.widget_tile'))
-    .border({ width: 1, color: $r('app.color.widget_stroke') })
-    .alignItems(VerticalAlign.Center)
-  }
-
-  // 2x4 只展示一张大设备卡片：图标、名称/状态、圆形电源键与传感器读数。
+  // 2x4 大设备卡片：顶部图标/名称/状态/电源键，中部温度湿度或大号状态，底部家庭在线信息。
   @Builder
   wideDeviceCard() {
-    Column({ space: 8 }) {
-      Row({ space: 12 }) {
-        this.deviceIconBlock(44, 28, 14)
-        Column({ space: 4 }) {
+    Column({ space: 6 }) {
+      Row({ space: 10 }) {
+        this.deviceIconBlock(42, 27, 13)
+        Column({ space: 2 }) {
           Text(this.dev1Name)
-            .fontSize(18)
-            .lineHeight(26)
+            .fontSize(17)
+            .lineHeight(23)
             .fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.widget_text_primary'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
-          this.statusRow(14)
+          this.statusRow(12, 7)
         }
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
@@ -324,30 +342,71 @@ struct WidgetCard {
       .alignItems(VerticalAlign.Center)
 
       if (this.dev1HasSensor) {
-        Row() {
-          Row({ space: 6 }) {
-            if (this.sensorTemp.length > 0) {
-              this.sensorTempChip()
-            }
-            if (this.sensorHum.length > 0) {
-              this.sensorHumChip()
-            }
+        Row({ space: 8 }) {
+          if (this.sensorTemp.length > 0) {
+            this.sensorStatBlock('温度', this.sensorTemp)
           }
-          if (this.sensorTime.length > 0) {
-            Text(this.sensorTime + ' 更新')
+          if (this.sensorHum.length > 0) {
+            this.sensorStatBlock('湿度', this.sensorHum)
+          }
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+      } else {
+        Row({ space: 10 }) {
+          Column({ space: 1 }) {
+            Text(this.stateLabel())
+              .fontSize(20)
+              .lineHeight(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.stateBigColor())
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+            Text(this.dev1Room.length > 0 ? this.dev1Room : this.homeName)
               .fontSize(12)
+              .lineHeight(16)
+              .fontColor($r('app.color.widget_text_secondary'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+          if (this.dev1CanToggle) {
+            Text('轻点卡片查看详情')
+              .fontSize(11)
+              .lineHeight(15)
               .fontColor($r('app.color.widget_text_secondary'))
               .maxLines(1)
           }
         }
         .width('100%')
-        .justifyContent(FlexAlign.SpaceBetween)
         .alignItems(VerticalAlign.Center)
       }
+
+      Row() {
+        Text(this.displayRooms())
+          .fontSize(11)
+          .lineHeight(15)
+          .fontColor($r('app.color.widget_text_secondary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+        if (this.dev1HasSensor && this.sensorTime.length > 0) {
+          Text(this.sensorTime + ' 更新')
+            .fontSize(11)
+            .lineHeight(15)
+            .fontColor($r('app.color.widget_text_secondary'))
+            .maxLines(1)
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
     .layoutWeight(1)
-    .padding(16)
+    .padding({ left: 14, right: 14, top: 12, bottom: 10 })
     .borderRadius(20)
     .backgroundColor($r('app.color.widget_surface'))
     .border({ width: 1, color: $r('app.color.widget_stroke') })
@@ -358,21 +417,20 @@ struct WidgetCard {
     })
   }
 
-  // 1x2 细条卡片：单台设备的紧凑单行布局（图标 + 名称/状态 + 电源键）。
+  // 1x2 细条卡片：两行文字（名称最多两行 + 状态）加电源键，不再挤压图标。
   @Builder
   stripDeviceCard() {
-    Row({ space: 10 }) {
-      this.deviceIconBlock(32, 22, 10)
-      Column({ space: 1 }) {
+    Row({ space: 8 }) {
+      Column({ space: 2 }) {
         Text(this.dev1Name)
-          .fontSize(14)
-          .lineHeight(19)
+          .fontSize(12)
+          .lineHeight(15)
           .fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.widget_text_primary'))
-          .maxLines(1)
+          .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-        this.statusRow(11)
+        this.statusRow(10, 6)
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
@@ -382,8 +440,8 @@ struct WidgetCard {
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-    .borderRadius(18)
+    .padding({ left: 10, right: 8, top: 5, bottom: 5 })
+    .borderRadius(16)
     .backgroundColor($r('app.color.widget_surface'))
     .border({ width: 1, color: $r('app.color.widget_stroke') })
     .alignItems(VerticalAlign.Center)

@@ -55,6 +55,8 @@ export const WIDGET_PINNED_SCENES_KEY = 'widget_pinned_scenes_v1';
 export const WIDGET_CACHED_SCENES_KEY = 'widget_cached_scenes_v1';
 export const WIDGET_SENSOR_PROPS_KEY = 'widget_sensor_props_v1';
 export const WIDGET_SENSOR_READINGS_KEY = 'widget_sensor_readings_v1';
+/** 首页长按「添加到卡片选择器」保存的设备池（最近添加的在前） */
+export const WIDGET_DEVICE_POOL_KEY = 'widget_device_pool_v1';
 
 export const FORM_NAME_HOME = 'home_widget';
 export const FORM_NAME_SCENE = 'scene_widget';
@@ -81,6 +83,12 @@ export interface WidgetEditState {
   formId: string;
   selectedDid: string;
   devices: WidgetEditDeviceOption[];
+  /** 首页长按「添加到卡片选择器」加入的设备，按最近添加排序 */
+  poolDids: string[];
+  /** 场景卡片已勾选的场景（按显示顺序） */
+  selectedIds: string[];
+  /** 当前卡片尺寸最多能展示的场景数量：1×2=1，2×2=2，2×4=4 */
+  maxSceneCount: number;
 }
 
 export interface WidgetPayload {
@@ -92,6 +100,7 @@ export interface WidgetPayload {
   dev1Did: string;
   dev1Name: string;
   dev1Sub: string;
+  dev1Room: string;
   dev1CanToggle: boolean;
   dev1IsOn: boolean;
   dev1Known: boolean;
@@ -508,6 +517,60 @@ export class WidgetSyncService {
     return { formId: formId, formName: FORM_NAME_HOME, dimension: FORM_DIMENSION_2X4 };
   }
 
+  /** 读取首页长按「添加到卡片选择器」保存的设备池 */
+  static loadDevicePool(context: common.Context): string[] {
+    try {
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      return WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_DEVICE_POOL_KEY, ''));
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  /** 把设备加入卡片选择器（设备池），最近添加的排最前，上限 24 台，并刷新所有卡片 */
+  static addDeviceToPool(context: common.Context, did: string): void {
+    if (did.length === 0) {
+      return;
+    }
+    try {
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      const pool = WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_DEVICE_POOL_KEY, ''));
+      const updated: string[] = [did];
+      for (let i = 0; i < pool.length; i++) {
+        if (pool[i] !== did && updated.length < 24) {
+          updated.push(pool[i]);
+        }
+      }
+      settingsPrefs.putSync(WIDGET_DEVICE_POOL_KEY, JSON.stringify(updated));
+      settingsPrefs.flush().catch((): void => {
+      });
+      WidgetSyncService.refreshAllWidgets(context);
+    } catch (_err) {
+    }
+  }
+
+  /** 从设备池中移除一台设备 */
+  static removeDeviceFromPool(context: common.Context, did: string): void {
+    if (did.length === 0) {
+      return;
+    }
+    try {
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      const pool = WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_DEVICE_POOL_KEY, ''));
+      const updated: string[] = [];
+      for (let i = 0; i < pool.length; i++) {
+        if (pool[i] !== did) {
+          updated.push(pool[i]);
+        }
+      }
+      settingsPrefs.putSync(WIDGET_DEVICE_POOL_KEY, JSON.stringify(updated));
+      settingsPrefs.flush().catch((): void => {
+      });
+      WidgetSyncService.refreshAllWidgets(context);
+    } catch (_err) {
+    }
+  }
+
   /** 把设备固定到指定桌面卡片（按卡片尺寸写入对应的 pin 并刷新该卡片） */
   static pinDeviceToForm(context: common.Context, formId: string, did: string): void {
     const entry = WidgetSyncService.getFormEntry(context, formId);
@@ -600,6 +663,7 @@ export class WidgetSyncService {
   ): SceneWidgetPayload {
     const isStrip = dimension === FORM_DIMENSION_1X2;
     const isCompact = dimension === FORM_DIMENSION_2X2;
+    const maxCount = isStrip ? 1 : (isCompact ? 2 : 4);
     let homeName = '快捷场景';
     const picked: CachedWidgetScene[] = [];
     try {
@@ -611,23 +675,26 @@ export class WidgetSyncService {
       const pinnedIds = WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_PINNED_SCENES_KEY, ''));
       const cached = WidgetSyncService.loadCachedManualScenes(context);
       const added = new Set<string>();
-      for (let i = 0; i < pinnedIds.length; i++) {
-        const target = cached.find((s: CachedWidgetScene): boolean => s.sceneId === pinnedIds[i]);
-        if (target !== undefined && !added.has(target.sceneId)) {
-          picked.push(target);
-          added.add(target.sceneId);
+      if (pinnedIds.length > 0) {
+        // 用户已在「选择卡片场景」里挑好场景：只显示所选（按选择顺序），不足的槽位由卡片显示「添加场景」
+        for (let i = 0; i < pinnedIds.length && picked.length < maxCount; i++) {
+          const target = cached.find((s: CachedWidgetScene): boolean => s.sceneId === pinnedIds[i]);
+          if (target !== undefined && !added.has(target.sceneId)) {
+            picked.push(target);
+            added.add(target.sceneId);
+          }
         }
-      }
-      const single = (isCompact || isStrip) && pinnedIds.length === 1 && picked.length === 1;
-      for (let i = 0; !single && i < cached.length; i++) {
-        if (!added.has(cached[i].sceneId)) {
-          picked.push(cached[i]);
-          added.add(cached[i].sceneId);
+      } else {
+        // 还没挑过：自动取缓存里最前面的场景
+        for (let i = 0; i < cached.length && picked.length < maxCount; i++) {
+          if (!added.has(cached[i].sceneId)) {
+            picked.push(cached[i]);
+            added.add(cached[i].sceneId);
+          }
         }
       }
     } catch (_err) {
     }
-    const maxCount = isStrip ? 1 : (isCompact ? 2 : 4);
     const s1 = picked.length > 0 ? picked[0] : undefined;
     const s2 = maxCount > 1 && picked.length > 1 ? picked[1] : undefined;
     const s3 = maxCount > 2 && picked.length > 2 ? picked[2] : undefined;
@@ -664,6 +731,7 @@ export class WidgetSyncService {
       dev1Did: '',
       dev1Name: '打开 米居 查看设备',
       dev1Sub: '点击进入应用',
+      dev1Room: '',
       dev1CanToggle: false,
       dev1IsOn: false,
       dev1Known: false,
@@ -719,8 +787,19 @@ export class WidgetSyncService {
       const devices = snapshotDevices(JSON.parse(String(devicesRaw || '{}')) as Record<string, XiaomiDevice>);
       const hidden = WidgetSyncService.parseStringArray(settingsPrefs.getSync(REMOVED_KEY, ''));
       const available = widgetDevices(Object.values(devices), homeId, hidden);
-      const pinnedDids = visiblePins(
+      let pinnedDids = visiblePins(
         widgetDeviceOrder(pins, compactDid.length > 0 ? compactDid : stripDid, isCompact || isStrip), available);
+      if (pinnedDids.length === 0) {
+        // 这张卡片还没有显式固定设备：优先使用首页长按「添加到卡片选择器」加入的设备（最近添加的在前）
+        const pool = WidgetSyncService.loadDevicePool(context);
+        const poolInHome: string[] = [];
+        for (let i = 0; i < pool.length; i++) {
+          if (available.some((item: XiaomiDevice): boolean => item.did === pool[i])) {
+            poolInHome.push(pool[i]);
+          }
+        }
+        pinnedDids = visiblePins(poolInHome, available);
+      }
       const online = available.filter((device: XiaomiDevice) => device.online);
       const onlineCount = online.length;
       const totalCount = available.length;
@@ -756,6 +835,7 @@ export class WidgetSyncService {
         dev1Did: dev1Did,
         dev1Name: WidgetSyncService.resolveDeviceName(dev1, nameOverrides, '暂无在线设备'),
         dev1Sub: WidgetSyncService.resolveDeviceSub(dev1, dev1State, dev1SensorSummary),
+        dev1Room: dev1?.roomName ?? '',
         dev1CanToggle: dev1CanToggle,
         dev1IsOn: dev1State === true,
         dev1Known: dev1State !== undefined,
@@ -781,7 +861,7 @@ export class WidgetSyncService {
    * 未固定设备时 selectedDid 为空，表示跟随自动推荐。
    */
   static loadWidgetEditState(context: common.Context, formId: string): WidgetEditState {
-    const result: WidgetEditState = { formId: formId, selectedDid: '', devices: [] };
+    const result: WidgetEditState = { formId: formId, selectedDid: '', devices: [], poolDids: [], selectedIds: [], maxSceneCount: 0 };
     if (formId.length === 0) {
       return result;
     }
@@ -836,6 +916,14 @@ export class WidgetSyncService {
         return a.name.localeCompare(b.name);
       });
       result.devices = options;
+      const pool = WidgetSyncService.loadDevicePool(context);
+      const poolDids: string[] = [];
+      for (let i = 0; i < pool.length; i++) {
+        if (options.some((item: WidgetEditDeviceOption): boolean => item.did === pool[i])) {
+          poolDids.push(pool[i]);
+        }
+      }
+      result.poolDids = poolDids;
     } catch (_err) {
     }
     return result;
@@ -904,7 +992,7 @@ export class WidgetSyncService {
    * selectedDid 复用设备编辑字段语义，存放 sceneId。
    */
   static loadSceneEditState(context: common.Context, formId: string): WidgetEditState {
-    const result: WidgetEditState = { formId: formId, selectedDid: '', devices: [] };
+    const result: WidgetEditState = { formId: formId, selectedDid: '', devices: [], poolDids: [], selectedIds: [], maxSceneCount: 4 };
     if (formId.length === 0) {
       return result;
     }
@@ -912,15 +1000,40 @@ export class WidgetSyncService {
       const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
       const pinnedIds = WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_PINNED_SCENES_KEY, ''));
       const cached = WidgetSyncService.loadCachedManualScenes(context);
-      if (pinnedIds.length > 0 && cached.some((scene: CachedWidgetScene): boolean => scene.sceneId === pinnedIds[0])) {
-        result.selectedDid = pinnedIds[0];
+      const sceneEntry = WidgetSyncService.getFormEntry(context, formId);
+      const maxCount: number = sceneEntry.dimension === 1 ? 1 : (sceneEntry.dimension === 2 ? 2 : 4);
+      result.maxSceneCount = maxCount;
+      const pinnedValid: string[] = [];
+      for (let i = 0; i < pinnedIds.length && pinnedValid.length < maxCount; i++) {
+        if (cached.some((scene: CachedWidgetScene): boolean => scene.sceneId === pinnedIds[i]) &&
+          !pinnedValid.includes(pinnedIds[i])) {
+          pinnedValid.push(pinnedIds[i]);
+        }
+      }
+      result.selectedIds = pinnedValid;
+      if (pinnedValid.length > 0) {
+        result.selectedDid = pinnedValid[0];
       }
       const options: WidgetEditDeviceOption[] = [];
+      // 已选场景排在列表最前面（按已选顺序），其余场景按缓存顺序跟在后面
+      for (let i = 0; i < pinnedValid.length; i++) {
+        const scene = cached.find((item: CachedWidgetScene): boolean => item.sceneId === pinnedValid[i]);
+        if (scene !== undefined) {
+          options.push({
+            did: scene.sceneId,
+            name: scene.name,
+            statusText: '点击卡片立即执行',
+            online: true
+          });
+        }
+      }
       for (let i = 0; i < cached.length; i++) {
-        const scene = cached[i];
+        if (pinnedValid.includes(cached[i].sceneId)) {
+          continue;
+        }
         options.push({
-          did: scene.sceneId,
-          name: scene.name,
+          did: cached[i].sceneId,
+          name: cached[i].name,
           statusText: '点击卡片立即执行',
           online: true
         });
@@ -941,13 +1054,31 @@ export class WidgetSyncService {
     previewFormId: string,
     sceneId: string
   ): Promise<boolean> {
+    return WidgetSyncService.applySceneSelection(
+      context, formId, previewFormId, sceneId.length > 0 ? [sceneId] : []);
+  }
+
+  /**
+   * 场景卡片编辑（多选）：按传入顺序显示所选场景（最多 4 个）；传入空数组恢复自动选择。
+   */
+  static async applySceneSelection(
+    context: common.Context,
+    formId: string,
+    previewFormId: string,
+    sceneIds: string[]
+  ): Promise<boolean> {
     if (formId.length === 0) {
       return false;
     }
     try {
       const entry = WidgetSyncService.getFormEntry(context, formId);
       const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
-      const pinned = sceneId.length > 0 ? [sceneId] : [];
+      const pinned: string[] = [];
+      for (let i = 0; i < sceneIds.length && pinned.length < 4; i++) {
+        if (sceneIds[i].length > 0 && !pinned.includes(sceneIds[i])) {
+          pinned.push(sceneIds[i]);
+        }
+      }
       settingsPrefs.putSync(WIDGET_PINNED_SCENES_KEY, JSON.stringify(pinned));
       await settingsPrefs.flush();
       const data = formBindingData.createFormBindingData(
