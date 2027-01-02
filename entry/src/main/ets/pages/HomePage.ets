@@ -3238,35 +3238,6 @@ struct HomePage {
     });
   }
 
-  /** 首页长按设备卡片 → 添加到卡片选择器：加入设备池，桌面卡片「编辑」里即可选用 */
-  private addDeviceToWidget(did: string): void {
-    const context = this.getUIContext().getHostContext() as common.Context;
-    WidgetSyncService.addDeviceToPool(context, did);
-    Haptic.soft();
-    this.getUIContext().getPromptAction().showToast({ message: '已添加到卡片选择器，可在桌面卡片「编辑」里选用' });
-  }
-
-  /** 智能页长按场景卡片 → 添加到桌面卡片：把场景放到场景卡片最前面 */
-  private addSceneToWidget(sceneId: string): void {
-    const context = this.getUIContext().getHostContext() as common.Context;
-    WidgetSyncService.pinSceneToWidget(context, sceneId);
-    Haptic.soft();
-    this.getUIContext().getPromptAction().showToast({ message: '已添加到场景卡片，点击卡片上的「执行」即可运行' });
-  }
-
-  @Builder
-  sceneWidgetMenu(sceneId: string) {
-    Menu() {
-      MenuItem({
-        content: '添加到桌面卡片',
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
-      })
-        .onClick(() => {
-          this.addSceneToWidget(sceneId);
-        })
-    }
-  }
-
   @Builder
   deviceContextMenu(device: XiaomiDevice, card: HomeCard) {
     Menu() {
@@ -3276,13 +3247,6 @@ struct HomePage {
       })
         .onClick(() => {
           this.toggleDeviceFavorite(device.did);
-        })
-      MenuItem({
-        content: '添加到卡片选择器',
-        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
-      })
-        .onClick(() => {
-          this.addDeviceToWidget(device.did);
         })
       MenuItem({
         content: this.isHomeCardPinned(card.key) ? '取消置顶' : '置顶卡片',
@@ -6559,7 +6523,6 @@ struct HomePage {
         this.execLocalScene(scene);
       }
     })
-      .bindContextMenu(this.sceneWidgetMenu(scene.sceneId), ResponseType.LongPress)
   }
 
   @Builder
@@ -6585,7 +6548,6 @@ struct HomePage {
         this.toggleCloudScene(scene, on);
       }
     })
-      .bindContextMenu(this.sceneWidgetMenu(scene.sceneId), ResponseType.LongPress)
   }
 
   @Builder

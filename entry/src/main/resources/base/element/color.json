@@ -22,6 +22,9 @@
     { "name": "widget_control", "value": "#E6EDF5" },
     { "name": "widget_selected", "value": "#0A59F7" },
     { "name": "widget_accent_text", "value": "#0A59F7" },
-    { "name": "widget_success", "value": "#047857" }
+    { "name": "widget_success", "value": "#047857" },
+    { "name": "widget_edit_bg_start", "value": "#F3F4F6" },
+    { "name": "widget_edit_bg_mid", "value": "#F8F9FB" },
+    { "name": "widget_edit_bg_end", "value": "#F2F3F5" }
   ]
 }

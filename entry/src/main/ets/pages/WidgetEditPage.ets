@@ -14,9 +14,10 @@ import { widgetEditStorage } from '../utils/WidgetEditStorage';
 
 /**
  * 系统桌面卡片编辑一级页面。
- * 在系统提供的半模态编辑容器内显示设备列表，点选后立即保存并刷新预览。
- * - 设备卡片：单选，分组显示「已添加到卡片选择器」的设备与全部设备。
- * - 场景卡片：最多勾选 4 个场景，卡片按所选顺序展示并可点击执行。
+ * 在系统提供的半模态编辑容器内显示可选设备 / 场景，点选后立即保存并刷新预览。
+ * - 设备卡片：单选，自动推荐 + 全部设备。
+ * - 场景卡片：最多勾选 N 个场景（N 由卡片尺寸决定），卡片按所选顺序展示并可点击执行。
+ * 页面背景保持透明，直接沿用系统容器底色，不再自带整块背景。
  */
 @Entry(widgetEditStorage)
 @Component
@@ -24,8 +25,6 @@ struct WidgetEditPage {
   @LocalStorageProp('formId') formId: string = '';
   @LocalStorageProp('previewFormId') previewFormId: string = '';
   @State devices: WidgetEditDeviceOption[] = [];
-  @State poolOptions: WidgetEditDeviceOption[] = [];
-  @State otherOptions: WidgetEditDeviceOption[] = [];
   @State selectedDid: string = '';
   @State selectedIds: string[] = [];
   @State maxSceneCount: number = 4;
@@ -42,15 +41,6 @@ struct WidgetEditPage {
     return this.getUIContext().getHostContext() as common.Context;
   }
 
-  private optionOf(did: string): WidgetEditDeviceOption | undefined {
-    for (let i = 0; i < this.devices.length; i++) {
-      if (this.devices[i].did === did) {
-        return this.devices[i];
-      }
-    }
-    return undefined;
-  }
-
   private reloadState(): void {
     const sceneMode: boolean = this.formId.length > 0 &&
       WidgetSyncService.isSceneForm(this.hostContext(), this.formId);
@@ -62,30 +52,6 @@ struct WidgetEditPage {
     this.selectedDid = state.selectedDid;
     this.selectedIds = state.selectedIds;
     this.maxSceneCount = state.maxSceneCount > 0 ? state.maxSceneCount : 4;
-    if (sceneMode) {
-      this.poolOptions = [];
-      this.otherOptions = [];
-    } else {
-      const pool: WidgetEditDeviceOption[] = [];
-      const others: WidgetEditDeviceOption[] = [];
-      const inPool: string[] = [];
-      for (let i = 0; i < state.poolDids.length; i++) {
-        const did: string = state.poolDids[i];
-        const opt: WidgetEditDeviceOption | undefined = this.optionOf(did);
-        if (opt !== undefined) {
-          pool.push(opt);
-          inPool.push(did);
-        }
-      }
-      for (let i = 0; i < state.devices.length; i++) {
-        const d: WidgetEditDeviceOption = state.devices[i];
-        if (inPool.indexOf(d.did) < 0) {
-          others.push(d);
-        }
-      }
-      this.poolOptions = pool;
-      this.otherOptions = others;
-    }
     if (this.formId.length === 0) {
       this.errorMessage = '未获取到卡片信息，请关闭后重试';
     } else if (this.devices.length === 0) {
@@ -191,42 +157,21 @@ struct WidgetEditPage {
   }
 
   @Builder
-  sectionLabel(title: string) {
-    Text(title)
-      .fontSize(12)
-      .fontWeight(FontWeight.Medium)
-      .fontColor($r('app.color.widget_text_secondary'))
-      .width('100%')
-      .padding({ left: 4, top: 8, bottom: 2 })
-  }
-
-  @Builder
   selectionRow(did: string, title: string, subtitle: string) {
     Row({ space: 12 }) {
       Stack({ alignContent: Alignment.Center }) {
         Circle()
           .width(22)
           .height(22)
-          .fill(Color.Transparent)
+          .fill(this.isRowSelected(did) ? $r('app.color.widget_selected') : Color.Transparent)
           .stroke(this.isRowSelected(did)
             ? $r('app.color.widget_selected') : $r('app.color.widget_stroke'))
-          .strokeWidth(2)
+          .strokeWidth(1.5)
         if (this.isRowSelected(did)) {
-          if (this.isSceneMode) {
-            Circle()
-              .width(22)
-              .height(22)
-              .fill($r('app.color.widget_selected'))
-            Text('✓')
-              .fontSize(13)
-              .fontWeight(FontWeight.Bold)
-              .fontColor('#FFFFFF')
-          } else {
-            Circle()
-              .width(10)
-              .height(10)
-              .fill($r('app.color.widget_selected'))
-          }
+          Text('✓')
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
         }
       }
       .width(24)
@@ -256,11 +201,11 @@ struct WidgetEditPage {
       }
     }
     .width('100%')
-    .padding({ left: 14, right: 14, top: 11, bottom: 11 })
-    .borderRadius(14)
+    .padding({ left: 14, right: 14, top: 12, bottom: 12 })
+    .borderRadius(16)
     .backgroundColor($r('app.color.widget_tile'))
     .border({
-      width: 1,
+      width: this.isRowSelected(did) ? 1.5 : 1,
       color: this.isRowSelected(did)
         ? $r('app.color.widget_selected') : $r('app.color.widget_stroke')
     })
@@ -278,22 +223,23 @@ struct WidgetEditPage {
 
   build() {
     Column() {
-      Column({ space: 3 }) {
+      Column({ space: 4 }) {
         Text(this.isSceneMode ? '选择卡片场景' : '选择卡片设备')
-          .fontSize(18)
+          .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.widget_text_primary'))
           .width('100%')
         Text(this.isSceneMode
           ? `可勾选最多 ${this.maxSceneCount} 个场景，已选 ${this.selectedIds.length} 个 · 点选立即生效`
-          : '点选立即生效；长按首页设备卡片选「添加到卡片选择器」可把设备加到这里')
+          : '请在长按应用图标后添加默认桌面卡片，再长按桌面卡片进入编辑模式')
           .fontSize(12)
+          .lineHeight(18)
           .fontColor($r('app.color.widget_text_secondary'))
           .width('100%')
       }
       .width('100%')
       .alignItems(HorizontalAlign.Start)
-      .padding({ bottom: 10 })
+      .padding({ left: 2, right: 2, bottom: 12 })
 
       if (this.errorMessage.length > 0) {
         Text(this.errorMessage)
@@ -302,7 +248,7 @@ struct WidgetEditPage {
           .width('100%')
           .padding({ top: 18, bottom: 12 })
       } else {
-        List({ space: 8 }) {
+        List({ space: 10 }) {
           ListItem() {
             this.selectionRow('', this.isSceneMode ? '自动选择' : '自动推荐',
               this.isSceneMode
@@ -310,21 +256,7 @@ struct WidgetEditPage {
                 : '跟随卡片默认设备，不单独固定')
           }
 
-          if (!this.isSceneMode && this.poolOptions.length > 0) {
-            ListItem() {
-              this.sectionLabel('已添加到卡片选择器')
-            }
-            ForEach(this.poolOptions, (device: WidgetEditDeviceOption) => {
-              ListItem() {
-                this.selectionRow(device.did, device.name, device.statusText)
-              }
-            }, (device: WidgetEditDeviceOption) => 'pool_' + device.did)
-            ListItem() {
-              this.sectionLabel('全部设备')
-            }
-          }
-
-          ForEach(this.isSceneMode ? this.devices : this.otherOptions, (device: WidgetEditDeviceOption) => {
+          ForEach(this.devices, (device: WidgetEditDeviceOption) => {
             ListItem() {
               this.selectionRow(device.did, device.name, device.statusText)
             }
@@ -338,7 +270,16 @@ struct WidgetEditPage {
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 16, right: 16, top: 12, bottom: 12 })
-    .backgroundColor($r('app.color.widget_surface'))
+    .padding({ left: 16, right: 16, top: 8, bottom: 6 })
+    // 系统半模态编辑容器的底色是随壁纸模糊变化的；扩展窗口默认黑底会露出成一大块黑框，
+    // 这里用与宿主面板一致的纵向渐变铺满页面区域，让编辑区与面板自然衔接。
+    .linearGradient({
+      angle: 180,
+      colors: [
+        [$r('app.color.widget_edit_bg_start'), 0.0],
+        [$r('app.color.widget_edit_bg_mid'), 0.48],
+        [$r('app.color.widget_edit_bg_end'), 1.0]
+      ]
+    })
   }
 }

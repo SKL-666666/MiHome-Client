@@ -58,9 +58,9 @@ struct WidgetManagePage {
   ];
 
   private readonly steps: HowToStep[] = [
-    { title: '固定内容', desc: '在首页长按设备卡片，或在智能页长按自动化任务 / 手动场景，选择「添加到桌面卡片」。' },
-    { title: '添加卡片', desc: '回到桌面，长按空白处或双指捏合进入编辑，点「服务卡片」→ 找到「米居」→ 选择 1×2 / 2×2 / 2×4 规格拖到桌面。' },
-    { title: '更换内容', desc: '长按已添加的卡片选择「编辑」，可在卡片里更换显示的设备或场景；显示顺序会跟随最近一次添加的内容。' }
+    { title: '添加卡片', desc: '长按 米居 应用图标，选择「服务卡片」→「米居 家庭概览」或「米居 快捷场景」→ 选 1×2 / 2×2 / 2×4 规格添加到桌面；也可在桌面空白处长按或双指捏合进入编辑后添加。' },
+    { title: '选择内容', desc: '长按已添加的卡片选择「编辑」，在页面里点选要显示的设备，或勾选要显示的场景，选完立即生效，返回桌面即可看到变化。' },
+    { title: '卡片操作', desc: '设备卡片可直接开关设备或查看温湿度读数；场景卡片每行都有「执行」按钮，点一下即可运行场景，卡片内的「＋ 添加场景」也能进入编辑页。' }
   ];
 
   private appFontFamily(content: string): string {
@@ -99,7 +99,7 @@ struct WidgetManagePage {
           .fontSize(15)
           .fontWeight(FontWeight.Medium)
           .fontColor(HwColor.textPrimary)
-        Text('如需添加桌面卡片，请在首页或智能页长按设备卡片或自动化任务添加')
+        Text('如需添加桌面卡片，请长按应用图标后添加默认桌面卡片，再长按桌面卡片进入编辑模式')
           .fontFamily(this.appFontFamily('如需添加桌面卡片'))
           .fontWeight(this.appFontWeight())
           .fontSize(13)
@@ -324,7 +324,7 @@ struct WidgetManagePage {
               .clip(true)
 
               Column() {
-                this.sectionTitle('如何添加', '在桌面长按米居卡片选「编辑」可更换设备或场景')
+                this.sectionTitle('如何添加', '长按应用图标添加卡片，长按卡片选「编辑」更换内容')
                 ForEach(this.steps, (item: HowToStep, index: number) => {
                   this.stepRow(item, index)
                 }, (item: HowToStep) => item.title)
