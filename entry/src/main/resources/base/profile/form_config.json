@@ -6,6 +6,7 @@
       "description": "$string:widget_desc",
       "src": "./ets/widget/pages/WidgetCard.ets",
       "uiSyntax": "arkts",
+      "formConfigAbility": "ability://EntryFormEditAbility",
       "window": {
         "designWidth": 720,
         "autoDesignWidth": true

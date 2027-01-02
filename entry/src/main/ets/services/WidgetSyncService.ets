@@ -64,6 +64,19 @@ export interface CachedWidgetScene {
   name: string;
 }
 
+export interface WidgetEditDeviceOption {
+  did: string;
+  name: string;
+  statusText: string;
+  online: boolean;
+}
+
+export interface WidgetEditState {
+  formId: string;
+  selectedDid: string;
+  devices: WidgetEditDeviceOption[];
+}
+
 export interface WidgetPayload {
   homeName: string;
   onlineCount: number;
@@ -655,23 +668,16 @@ export class WidgetSyncService {
       ordered.push(...favorites, ...switches, ...others);
 
       const dev1 = ordered.length > 0 ? ordered[0] : undefined;
-      const dev2 = !isCompact && ordered.length > 1 ? ordered[1] : undefined;
 
       const dev1Did = dev1?.did ?? '';
-      const dev2Did = dev2?.did ?? '';
       const dev1Online = dev1?.online === true;
-      const dev2Online = dev2?.online === true;
       const dev1Prop = dev1Did.length > 0 ? powerProps[dev1Did] : undefined;
-      const dev2Prop = dev2Did.length > 0 ? powerProps[dev2Did] : undefined;
       const dev1CanToggle = dev1Online && !isRouterDevice(dev1!) && dev1Prop !== undefined && dev1Prop.used;
-      const dev2CanToggle = dev2Online && !isRouterDevice(dev2!) && dev2Prop !== undefined && dev2Prop.used;
       const dev1State = dev1CanToggle ? powerStates[dev1Did] : undefined;
-      const dev2State = dev2CanToggle ? powerStates[dev2Did] : undefined;
       const reading = widgetReadout(dev1Online ? sensorReadings[dev1Did] : undefined, useFahrenheit);
       const dev1SensorSummary = [reading.temperature, reading.humidity].filter((v: string) => v.length > 0).join(' · ');
-      const dev2SensorSummary = dev2Online && dev2Did.length > 0
-        ? formatWidgetSensorSummary(sensorReadings[dev2Did], useFahrenheit) : '';
 
+      // 2x4 家庭概览已改为单张大设备卡片：不再选择第二台设备，dev2 字段保持接口兼容但固定为空。
       return {
         homeName: homeName,
         onlineCount: onlineCount,
@@ -687,16 +693,128 @@ export class WidgetSyncService {
         sensorTemp: reading.temperature,
         sensorHum: reading.humidity,
         sensorTime: reading.updated,
-        dev2Did: dev2Did,
-        dev2Name: dev2 !== undefined ? WidgetSyncService.resolveDeviceName(dev2, nameOverrides, '') : '',
-        dev2Sub: dev2 !== undefined ? WidgetSyncService.resolveDeviceSub(dev2, dev2State, dev2SensorSummary) : '',
-        dev2CanToggle: dev2CanToggle,
-        dev2IsOn: dev2State === true,
-        dev2Known: dev2State !== undefined,
-        dev2HasSensor: dev2SensorSummary.length > 0
+        dev2Did: '',
+        dev2Name: '',
+        dev2Sub: '',
+        dev2CanToggle: false,
+        dev2IsOn: false,
+        dev2Known: false,
+        dev2HasSensor: false
       };
     } catch (_err) {
       return fallback;
+    }
+  }
+
+  /**
+   * 系统卡片编辑页的数据：读取缓存快照中的可选设备，以及当前卡片显式固定的设备。
+   * 未固定设备时 selectedDid 为空，表示跟随自动推荐。
+   */
+  static loadWidgetEditState(context: common.Context, formId: string): WidgetEditState {
+    const result: WidgetEditState = { formId: formId, selectedDid: '', devices: [] };
+    if (formId.length === 0) {
+      return result;
+    }
+    try {
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      const cachePrefs = preferences.getPreferencesSync(context, { name: CACHE_STORE_NAME });
+      const raw = cachePrefs.getSync(HOME_SNAPSHOT_KEY, '');
+      if (typeof raw !== 'string' || raw.length === 0) {
+        return result;
+      }
+      const snapshot = JSON.parse(raw) as Record<string, Object>;
+      const homes = JSON.parse(String(snapshot['homesJson'] || '[]')) as XiaomiHome[];
+      const selectedHomeRaw = settingsPrefs.getSync('selectedHomeId', '');
+      const selectedHomeId = typeof selectedHomeRaw === 'string' ? selectedHomeRaw : '';
+      const homeId = selectedHomeId || homes[0]?.homeId || '';
+      const allDevices = WidgetSyncService.loadCachedDevices(context);
+      const hidden = WidgetSyncService.parseStringArray(settingsPrefs.getSync(REMOVED_KEY, ''));
+      const available = widgetDevices(Object.values(allDevices), homeId, hidden);
+      const entry = WidgetSyncService.getFormEntry(context, formId);
+      const compact = entry.dimension === FORM_DIMENSION_2X2;
+      const pins = WidgetSyncService.devicePins(context, formId, compact);
+      if (pins.length > 0 && available.some((device: XiaomiDevice): boolean => device.did === pins[0])) {
+        result.selectedDid = pins[0];
+      }
+      const summaries = WidgetSyncService.getCachedSensorSummaries(context);
+      let nameOverrides: Record<string, string> = {};
+      const namesRaw = settingsPrefs.getSync(NAME_OVERRIDES_KEY, '');
+      if (typeof namesRaw === 'string' && namesRaw.length > 0) {
+        try {
+          nameOverrides = JSON.parse(namesRaw) as Record<string, string>;
+        } catch (_nameErr) {
+        }
+      }
+      const options: WidgetEditDeviceOption[] = [];
+      for (let i = 0; i < available.length; i++) {
+        const device = available[i];
+        const customName = nameOverrides[device.did];
+        const name = customName !== undefined && customName.length > 0 ? customName : device.name;
+        const summary = summaries[device.did] ?? '';
+        let statusText = '离线';
+        if (device.online) {
+          statusText = summary.length > 0 ? `在线 · ${summary}` : '在线';
+        }
+        options.push({ did: device.did, name: name, statusText: statusText, online: device.online });
+      }
+      options.sort((a: WidgetEditDeviceOption, b: WidgetEditDeviceOption): number => {
+        if (a.online !== b.online) {
+          return a.online ? -1 : 1;
+        }
+        return a.name.localeCompare(b.name);
+      });
+      result.devices = options;
+    } catch (_err) {
+    }
+    return result;
+  }
+
+  /**
+   * 系统卡片编辑页选择设备：写入该卡片的固定设备并即时刷新被编辑卡片与预览卡片。
+   * did 为空时恢复自动推荐。
+   */
+  static async applyWidgetEditDevice(
+    context: common.Context,
+    formId: string,
+    previewFormId: string,
+    did: string
+  ): Promise<boolean> {
+    if (formId.length === 0) {
+      return false;
+    }
+    try {
+      const entry = WidgetSyncService.getFormEntry(context, formId);
+      const compact = entry.dimension === FORM_DIMENSION_2X2;
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      if (compact) {
+        settingsPrefs.putSync(widgetPinKey(formId, true), did);
+      } else {
+        settingsPrefs.putSync(widgetPinKey(formId, false),
+          JSON.stringify(did.length > 0 ? [did] : []));
+      }
+      if (previewFormId.length > 0 && previewFormId !== formId) {
+        // 预览卡片可能在编辑期间刷新，写入同样的临时固定值以保持一致。
+        settingsPrefs.putSync(widgetPinKey(previewFormId, true), did);
+        settingsPrefs.putSync(widgetPinKey(previewFormId, false),
+          JSON.stringify(did.length > 0 ? [did] : []));
+      }
+      await settingsPrefs.flush();
+      const payload = WidgetSyncService.buildPayload(context, entry.dimension, formId);
+      const data = formBindingData.createFormBindingData(payload);
+      try {
+        await formProvider.updateForm(formId, data);
+      } catch (_updateErr) {
+        return false;
+      }
+      if (previewFormId.length > 0) {
+        try {
+          await formProvider.updateForm(previewFormId, data);
+        } catch (_previewErr) {
+        }
+      }
+      return true;
+    } catch (_err) {
+      return false;
     }
   }
 

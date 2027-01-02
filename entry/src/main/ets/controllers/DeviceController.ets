@@ -149,10 +149,14 @@ export class DeviceController {
     did: string,
     siid: number,
     aiid: number,
-    inList: Object[]
+    inList: Object[],
+    allowRejectFallback: boolean = false
   ): Promise<Record<string, Object> | undefined> {
     FeedbackLogService.recordOperation('DEVICE', `调用动作 did=${did} siid=${siid} aiid=${aiid}`);
     const start = Date.now();
+    if (allowRejectFallback) {
+      return this.callActionWithRejectFallback(did, siid, aiid, inList, start);
+    }
     let route = '';
     const result = await this.runWithFallback<Record<string, Object> | undefined>(async (transport: SelectableDeviceTransport) => {
       route = transport.kind;
@@ -163,6 +167,59 @@ export class DeviceController {
     FeedbackLogService.recordOperation('DEVICE',
       `调用动作结果 did=${did} siid=${siid} aiid=${aiid} result=${result === undefined ? 'undefined' : JSON.stringify(result)}`);
     return result;
+  }
+
+  /**
+   * 部分无线开关的单击动作云端会返回“不支持/已拒绝”，局域网通道仍可执行。
+   * 只在设备明确拒绝或已离线时尝试下一个通道；网络超时/未收到确认不回退，避免重复触发。
+   */
+  private async callActionWithRejectFallback(
+    did: string,
+    siid: number,
+    aiid: number,
+    inList: Object[],
+    start: number
+  ): Promise<Record<string, Object> | undefined> {
+    let lastError: Error | undefined = undefined;
+    for (let i = 0; i < this.transports.length; i++) {
+      const transport = this.transports[i];
+      let attempted = false;
+      let result: Record<string, Object> | undefined = undefined;
+      try {
+        if (!(await transport.isAvailable())) {
+          continue;
+        }
+        attempted = true;
+        result = await transport.callAction(did, siid, aiid, inList);
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        FeedbackLogService.recordError('DEVICE', `动作通道 ${transport.kind} 失败: ${lastError.message}`);
+        if (attempted) {
+          throw lastError;
+        }
+        continue;
+      }
+      try {
+        checkDeviceReply(result);
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        FeedbackLogService.recordError('DEVICE', `动作通道 ${transport.kind} 被拒绝: ${lastError.message}`);
+        const safeFallback = lastError.message.includes('设备未接受指令') ||
+          lastError.message.includes('离线或已移除');
+        if (safeFallback && i < this.transports.length - 1) {
+          continue;
+        }
+        throw lastError;
+      }
+      this.eventBus.recordReply(did, transport.kind, Date.now() - start);
+      FeedbackLogService.recordOperation('DEVICE',
+        `调用动作结果 did=${did} siid=${siid} aiid=${aiid} result=${result === undefined ? 'undefined' : JSON.stringify(result)}`);
+      return result;
+    }
+    if (lastError !== undefined) {
+      throw lastError;
+    }
+    throw new Error('no available device transport');
   }
 
   subscribeEvent(type: DeviceEventName, listener: DeviceEventListener): () => void {

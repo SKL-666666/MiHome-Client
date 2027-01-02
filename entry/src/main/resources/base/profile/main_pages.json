@@ -27,5 +27,6 @@
     ,"pages/AccountSecurityPage"
     ,"pages/DeviceTimerPage"
     ,"pages/MoreSettingsPage"
+    ,"pages/WidgetEditPage"
   ]
 }

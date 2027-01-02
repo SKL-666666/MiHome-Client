@@ -211,8 +211,11 @@ struct HomePage {
   @Provide('pageInfos') pageInfos: NavPathStack = new NavPathStack();
   private tabsController: HdsTabsController = new HdsTabsController();
   private homeScroller: Scroller = new Scroller();
-  /** 首页列表是否已向下滚动：用于在原生标题栏下方追加一段原生模糊带，避免房间胶囊文字与卡片重叠 */
-  @State private homeHeaderScrolled: boolean = false;
+  /** 首页卡片手动顺序与置顶（本地持久化，key 同卡片 card.key） */
+  @State homeCardOrder: string[] = [];
+  @State homePinnedCardKeys: string[] = [];
+  @State cardSortMode: boolean = false;
+  @State draggingCardKey: string = '';
   private mineScroller: Scroller = new Scroller();
   private smartScroller: Scroller = new Scroller();
   private alertScroller: Scroller = new Scroller();
@@ -398,6 +401,7 @@ struct HomePage {
     this.onBreakpointChange();
     this.localRooms = RoomStore.loadRooms();
     this.loadDeviceOverrides();
+    this.loadHomeCardPreferences();
     // 快捷开关：恢复上次的电源属性与状态，按钮冷启动立即可见
     this.loadPersistedQuickPower();
     this.unsubscribePower = xiaomiDataService.getEventBus().subscribe('property_changed', (event: DeviceEvent) => {
@@ -3242,6 +3246,13 @@ struct HomePage {
           this.toggleDeviceFavorite(device.did);
         })
       MenuItem({
+        content: this.isHomeCardPinned(card.key) ? '取消置顶' : '置顶卡片',
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.pin_fill'))
+      })
+        .onClick(() => {
+          this.toggleHomeCardPin(card);
+        })
+      MenuItem({
         content: card.channel ? '编辑按键' : '重命名',
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_and_pencil'))
       })
@@ -4778,8 +4789,9 @@ struct HomePage {
 
   @Builder
   deviceGridCard(device: XiaomiDevice, card: HomeCard, appearance: string) {
-    Column() {
-      HomeDeviceCard({
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column() {
+        HomeDeviceCard({
         appearance: appearance === 'classic' && this.useOfficialHomeSkin() ? 'official' : appearance,
         router: isRouterDevice(device),
         displayName: this.cardName(card),
@@ -4817,10 +4829,37 @@ struct HomePage {
         onAirerCommand: (kind: string) => {
           this.controlHomeAirer(device, kind);
         }
-      })
+        })
+      }
+      .width('100%')
+      .hitTestBehavior(this.cardSortMode ? HitTestMode.None : HitTestMode.Default)
+      if (this.cardSortMode) {
+        this.homeCardOverlay(card)
+      }
     }
     .width('100%')
-    .bindContextMenu(this.deviceContextMenu(device, card), ResponseType.LongPress)
+    .opacity(this.draggingCardKey === card.key ? 0 : 1)
+    .bindContextMenu(this.deviceContextMenu(device, card),
+      this.cardSortMode ? ResponseType.RightClick : ResponseType.LongPress)
+    .draggable(this.cardSortMode && !this.showHomeSearch)
+    .dragPreviewOptions({
+      mode: [DragPreviewMode.DISABLE_SCALE, DragPreviewMode.ENABLE_DEFAULT_SHADOW]
+    })
+    .onDragStart((_event: DragEvent) => {
+      this.beginHomeCardDrag(card);
+      return { builder: () => { this.cardDragPreview(card) } };
+    })
+    .onDragEnter((event: DragEvent) => {
+      event.setResult(DragResult.DROP_ENABLED);
+      this.reorderHomeCardBefore(card);
+    })
+    .onDrop((event: DragEvent) => {
+      event.setResult(DragResult.DRAG_SUCCESSFUL);
+      this.finishHomeCardDrag();
+    })
+    .onDragEnd((_event: DragEvent) => {
+      this.finishHomeCardDrag();
+    })
   }
 
   @Builder
@@ -5021,7 +5060,7 @@ struct HomePage {
           .fontSize(14)
           .fontColor(HwColor.primary)
       }
-      if (this.useOfficialHomeSkin() && this.showOverviewCards && !this.offlineOnly &&
+      if (this.homeLayout === 'classic' && this.showOverviewCards && !this.offlineOnly &&
         this.selectedRoomKey === ROOM_ALL_KEY && this.searchKeyword.trim().length === 0 &&
         this.hasAnyOfficialPill()) {
         this.officialOverviewRow()
@@ -5083,7 +5122,7 @@ struct HomePage {
         this.selectedRoomKey === ROOM_ALL_KEY && !this.searchKeyword.trim()) {
         this.largeSceneStrip()
       }
-      if (this.showOverviewCards && !this.useOfficialHomeSkin() && !this.offlineOnly && this.selectedRoomKey === ROOM_ALL_KEY &&
+      if (this.showOverviewCards && this.homeLayout !== 'classic' && !this.offlineOnly && this.selectedRoomKey === ROOM_ALL_KEY &&
         this.searchKeyword.trim().length === 0 && this.hasAnyOverviewCard()) {
         Flex({
           wrap: FlexWrap.Wrap,
@@ -5259,7 +5298,7 @@ struct HomePage {
 
   /** 晾衣架大卡保持原顺序；若它前面一行只占了一格，用其后的下一张普通卡片补满该行。 */
   private classicGridCards(): HomeCard[] {
-    const source = this.sections.regular.slice();
+    let source = this.sections.regular.slice();
     if (this.deviceSortMode === 'room') {
       const roomRank = new Map<string, number>();
       for (let i = 0; i < this.roomChips.length; i++) {
@@ -5274,6 +5313,7 @@ struct HomePage {
         return aName.localeCompare(bName, 'zh-CN');
       });
     }
+    source = this.applyHomeCardOrder(source);
     const result: HomeCard[] = [];
     let columns = 0;
     for (let i = 0; i < source.length; i++) {
@@ -6050,6 +6090,10 @@ struct HomePage {
         this.deviceSortRow('smart', '在线优先', '在线设备优先展示');
         this.deviceSortRow('name', '按名称', '按设备名称排序');
         this.deviceSortRow('room', '按房间分组', '按设备所在房间分组展示');
+        this.cardSortEntryRow()
+        if (this.homeCardOrder.length > 0 || this.homePinnedCardKeys.length > 0) {
+          this.cardSortResetRow()
+        }
       }
       .width('100%')
       .padding({ left: HwSpace.lg, right: HwSpace.lg, bottom: 24 })
@@ -6097,6 +6141,246 @@ struct HomePage {
       this.setDeviceSortMode(mode);
       this.showHomeSheet = false;
     })
+  }
+
+  // ===== 首页卡片手动排序与置顶（本地持久化） =====
+  private loadHomeCardPreferences(): void {
+    this.homeCardOrder = AppSettingsStore.getStringArray('homeCardOrder.v1', []);
+    this.homePinnedCardKeys = AppSettingsStore.getStringArray('homePinnedCards.v1', []);
+  }
+
+  private isHomeCardPinned(key: string): boolean {
+    return this.homePinnedCardKeys.indexOf(key) >= 0;
+  }
+
+  private toggleHomeCardPin(card: HomeCard): void {
+    const key = card.key;
+    const pinned = this.isHomeCardPinned(key);
+    let nextPinned: string[] = this.homePinnedCardKeys.slice();
+    let nextOrder: string[] = this.homeCardOrder.slice();
+    if (pinned) {
+      nextPinned = nextPinned.filter((k: string) => k !== key);
+    } else {
+      nextPinned = [key].concat(nextPinned.filter((k: string) => k !== key));
+      nextOrder = [key].concat(nextOrder.filter((k: string) => k !== key));
+    }
+    this.homePinnedCardKeys = nextPinned;
+    this.homeCardOrder = nextOrder;
+    AppSettingsStore.setStringArray('homePinnedCards.v1', nextPinned);
+    AppSettingsStore.setStringArray('homeCardOrder.v1', nextOrder);
+    Haptic.soft();
+    this.updateFilteredDevices();
+    this.getUIContext().getPromptAction().showToast({
+      message: pinned ? `已取消置顶「${this.cardName(card)}」` : `已置顶「${this.cardName(card)}」`
+    });
+  }
+
+  private applyHomeCardOrder(cards: HomeCard[]): HomeCard[] {
+    if (this.homeCardOrder.length === 0 && this.homePinnedCardKeys.length === 0) {
+      return cards;
+    }
+    const orderRank = new Map<string, number>();
+    for (let i = 0; i < this.homeCardOrder.length; i++) {
+      if (!orderRank.has(this.homeCardOrder[i])) {
+        orderRank.set(this.homeCardOrder[i], i);
+      }
+    }
+    const pinRank = new Map<string, number>();
+    for (let i = 0; i < this.homePinnedCardKeys.length; i++) {
+      if (!pinRank.has(this.homePinnedCardKeys[i])) {
+        pinRank.set(this.homePinnedCardKeys[i], i);
+      }
+    }
+    const sourceIndex = new Map<string, number>();
+    for (let i = 0; i < cards.length; i++) {
+      sourceIndex.set(cards[i].key, i);
+    }
+    const rankOf = (key: string): number => {
+      if (orderRank.has(key)) {
+        return orderRank.get(key) as number;
+      }
+      const si = sourceIndex.get(key);
+      return 900000 + (si !== undefined ? si : 0);
+    };
+    const pinned: HomeCard[] = cards.filter((c: HomeCard) => pinRank.has(c.key));
+    pinned.sort((a: HomeCard, b: HomeCard): number => {
+      const ra = rankOf(a.key);
+      const rb = rankOf(b.key);
+      if (ra !== rb) {
+        return ra - rb;
+      }
+      return (pinRank.get(a.key) as number) - (pinRank.get(b.key) as number);
+    });
+    const rest: HomeCard[] = cards.filter((c: HomeCard) => !pinRank.has(c.key));
+    rest.sort((a: HomeCard, b: HomeCard): number => rankOf(a.key) - rankOf(b.key));
+    return pinned.concat(rest);
+  }
+
+  private cardOrderWithVisibleCards(): string[] {
+    const order: string[] = this.homeCardOrder.slice();
+    const cards = this.classicGridCards();
+    for (let i = 0; i < cards.length; i++) {
+      if (order.indexOf(cards[i].key) < 0) {
+        order.push(cards[i].key);
+      }
+    }
+    return order;
+  }
+
+  private beginHomeCardDrag(card: HomeCard): void {
+    if (this.showHomeSearch) {
+      return;
+    }
+    this.cardSortMode = true;
+    this.draggingCardKey = card.key;
+    this.homeCardOrder = this.cardOrderWithVisibleCards();
+    Haptic.soft();
+  }
+
+  private reorderHomeCardBefore(target: HomeCard): void {
+    const dragged = this.draggingCardKey;
+    if (dragged.length === 0 || dragged === target.key) {
+      return;
+    }
+    const before = this.cardOrderWithVisibleCards();
+    const targetIndex = before.indexOf(target.key);
+    if (targetIndex < 0) {
+      return;
+    }
+    const order = before.filter((k: string) => k !== dragged);
+    order.splice(targetIndex, 0, dragged);
+    if (order.join('|') === before.join('|')) {
+      return;
+    }
+    AppSettingsStore.setStringArray('homeCardOrder.v1', order);
+    animateTo({ duration: 200, curve: Curve.EaseInOut }, () => {
+      this.homeCardOrder = order;
+      this.updateFilteredDevices();
+    });
+    Haptic.soft();
+  }
+
+  private finishHomeCardDrag(): void {
+    if (this.draggingCardKey.length === 0) {
+      return;
+    }
+    this.draggingCardKey = '';
+    AppSettingsStore.setStringArray('homeCardOrder.v1', this.homeCardOrder);
+    Haptic.success();
+    this.updateFilteredDevices();
+  }
+
+  private exitCardSortMode(): void {
+    this.draggingCardKey = '';
+    this.cardSortMode = false;
+    AppSettingsStore.setStringArray('homeCardOrder.v1', this.homeCardOrder);
+    this.updateFilteredDevices();
+  }
+
+  private resetHomeCardOrder(): void {
+    this.homeCardOrder = [];
+    this.homePinnedCardKeys = [];
+    AppSettingsStore.setStringArray('homeCardOrder.v1', []);
+    AppSettingsStore.setStringArray('homePinnedCards.v1', []);
+    this.updateFilteredDevices();
+    this.getUIContext().getPromptAction().showToast({ message: '已恢复默认顺序' });
+  }
+
+  @Builder
+  cardSortEntryRow() {
+    Row({ space: 10 }) {
+      Column({ space: 4 }) {
+        Text('调整卡片顺序')
+          .fontFamily(this.appFontFamily('调整卡片顺序'))
+          .fontWeight(this.appFontWeight())
+          .fontSize(16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(HwColor.textPrimary)
+        Text('长按卡片拖动排序，点卡片右上角图钉可置顶')
+          .fontFamily(this.appFontFamily('长按卡片拖动排序，点卡片右上角图钉可置顶'))
+          .fontWeight(this.appFontWeight())
+          .fontSize(14)
+          .fontColor(MijiaOverviewCardText)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .layoutWeight(1)
+      SymbolGlyph($r('sys.symbol.chevron_right'))
+        .fontSize(18)
+        .fontColor([MijiaOverviewCardText])
+    }
+    .width('100%')
+    .padding(HwSpace.lg)
+    .borderRadius(HwRadius.card)
+    .backgroundColor(MijiaOverviewCard)
+    .onClick(() => {
+      this.showHomeSheet = false;
+      this.cardSortMode = true;
+      this.draggingCardKey = '';
+    })
+  }
+
+  @Builder
+  cardSortResetRow() {
+    Row() {
+      Text('恢复默认顺序')
+        .fontFamily(this.appFontFamily('恢复默认顺序'))
+        .fontWeight(this.appFontWeight())
+        .fontSize(15)
+        .fontColor(HwColor.danger)
+    }
+    .width('100%')
+    .height(44)
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      this.resetHomeCardOrder();
+    })
+  }
+
+  @Builder
+  homeCardOverlay(card: HomeCard) {
+    Row() {
+      Row() {
+        SymbolGlyph(this.isHomeCardPinned(card.key) ? $r('sys.symbol.pin_fill') : $r('sys.symbol.pin'))
+          .fontSize(15)
+          .fontColor([this.isHomeCardPinned(card.key) ? Color.White : HwColor.primary])
+      }
+      .width(30)
+      .height(30)
+      .justifyContent(FlexAlign.Center)
+      .borderRadius(15)
+      .backgroundColor(this.isHomeCardPinned(card.key) ? HwColor.primary :
+        (this.isDarkMode ? '#F22C3A48' : '#F2FFFFFF'))
+      .accessibilityText(this.isHomeCardPinned(card.key) ? '取消置顶' : '置顶卡片')
+      .onClick(() => {
+        this.toggleHomeCardPin(card);
+      })
+    }
+    .padding({ top: 6, right: 6 })
+  }
+
+  @Builder
+  cardDragPreview(card: HomeCard) {
+    Column({ space: 4 }) {
+      Text(this.cardName(card))
+        .fontFamily(this.appFontFamily(this.cardName(card)))
+        .fontWeight(FontWeight.Medium)
+        .fontSize(15)
+        .fontColor(HwColor.textPrimary)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      Text(this.cardLocation(card))
+        .fontSize(12)
+        .fontColor(HwColor.textSecondary)
+        .maxLines(1)
+    }
+    .width(160)
+    .height(96)
+    .padding(14)
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Center)
+    .borderRadius(16)
+    .backgroundColor(this.isDarkMode ? '#FF1C1C1E' : '#FFFFFFFF')
+    .shadow({ radius: 16, color: '#33000000', offsetY: 6 })
   }
 
   @Builder
@@ -6971,12 +7255,6 @@ struct HomePage {
           .align(this.cardsFromTop ? Alignment.Top : Alignment.Center)
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring)
-          .onDidScroll((_xOffset: number, yOffset: number, _scrollState: ScrollState): void => {
-            const scrolled = yOffset > 8;
-            if (scrolled !== this.homeHeaderScrolled) {
-              this.homeHeaderScrolled = scrolled;
-            }
-          })
         }
         .width('100%')
         .layoutWeight(1)
@@ -6990,15 +7268,6 @@ struct HomePage {
       }
       .width('100%')
       .height('100%')
-      // 原生标题栏下方追加的模糊带：滚动后显示，把滑到标题栏下的房间胶囊/卡片顶部一起模糊掉
-      if (!this.isWideScreen && !this.isWearable && this.homeHeaderScrolled) {
-        Column()
-          .width('100%')
-          .height(52)
-          .position({ x: 0, y: this.tabHeaderHeight() - 8 })
-          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK)
-          .hitTestBehavior(HitTestMode.None)
-      }
     }
     .width('100%')
     .height('100%')
@@ -7368,12 +7637,25 @@ struct HomePage {
       style: gradientBlurStyle(this.isDarkMode, this.useOfficialHomeSkin()),
       content: {
         title: {
-          mainTitle: this.pageTitle(),
-          subTitle: this.activeTab === 1 && this.selectedHomeName.length > 0
+          mainTitle: this.cardSortMode ? '编辑卡片' : this.pageTitle(),
+          subTitle: !this.cardSortMode && this.activeTab === 1 && this.selectedHomeName.length > 0
             ? this.selectedHomeName
             : undefined
         },
-        menu: this.activeTab === 0 ? {
+        menu: this.cardSortMode ? {
+          value: [
+            {
+              content: {
+                label: '完成',
+                icon: $r('sys.symbol.checkmark'),
+                isEnabled: true,
+                action: () => {
+                  this.exitCardSortMode();
+                }
+              }
+            }
+          ]
+        } : (this.activeTab === 0 ? {
           value: [
             {
               content: {
@@ -7453,7 +7735,7 @@ struct HomePage {
               }
             }
           ]
-        } : undefined)
+        } : undefined))
       }
     })
     .titleMode(HdsNavigationTitleMode.MINI)

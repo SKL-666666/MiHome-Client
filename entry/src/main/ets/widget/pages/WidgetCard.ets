@@ -13,9 +13,6 @@ const widgetStorage = new LocalStorage();
 @Entry(widgetStorage)
 @Component
 struct WidgetCard {
-  @LocalStorageProp('homeName') homeName: string = '我的家庭';
-  @LocalStorageProp('onlineCount') onlineCount: number = 0;
-  @LocalStorageProp('totalCount') totalCount: number = 0;
   @LocalStorageProp('isCompact') isCompact: boolean = false;
   @LocalStorageProp('dev1Did') dev1Did: string = '';
   @LocalStorageProp('dev1Name') dev1Name: string = '打开 米居';
@@ -27,13 +24,6 @@ struct WidgetCard {
   @LocalStorageProp('sensorTemp') sensorTemp: string = '';
   @LocalStorageProp('sensorHum') sensorHum: string = '';
   @LocalStorageProp('sensorTime') sensorTime: string = '';
-  @LocalStorageProp('dev2Did') dev2Did: string = '';
-  @LocalStorageProp('dev2Name') dev2Name: string = '';
-  @LocalStorageProp('dev2Sub') dev2Sub: string = '';
-  @LocalStorageProp('dev2CanToggle') dev2CanToggle: boolean = false;
-  @LocalStorageProp('dev2Known') dev2Known: boolean = false;
-  @LocalStorageProp('dev2IsOn') dev2IsOn: boolean = false;
-  @LocalStorageProp('dev2HasSensor') dev2HasSensor: boolean = false;
 
   private openApp(deviceDid: string): void {
     if (deviceDid.length > 0) {
@@ -56,15 +46,6 @@ struct WidgetCard {
     }
   }
 
-  private requestRefresh(): void {
-    postCardAction(this, {
-      action: 'message',
-      params: {
-        action: 'refresh'
-      }
-    });
-  }
-
   private toggleDevice(deviceDid: string): void {
     if (deviceDid.length === 0) {
       return;
@@ -78,24 +59,26 @@ struct WidgetCard {
     });
   }
 
-  private subDotColor(isOn: boolean, canToggle: boolean, hasSensor: boolean): string {
+  // 状态圆点：开启为绿色，纯传感器为强调蓝，其余使用次要文字色。
+  private subDotColor(isOn: boolean, canToggle: boolean, hasSensor: boolean): ResourceColor {
     if (isOn) {
-      return '#10B981';
+      return $r('app.color.widget_success');
     }
     if (!canToggle && hasSensor) {
-      return '#0EA5E9';
+      return $r('app.color.widget_accent_text');
     }
-    return '#94A3B8';
+    return $r('app.color.widget_text_secondary');
   }
 
-  private subTextColor(isOn: boolean, canToggle: boolean, hasSensor: boolean): string {
+  // 状态文字与圆点保持一致的主题语义色。
+  private subTextColor(isOn: boolean, canToggle: boolean, hasSensor: boolean): ResourceColor {
     if (isOn) {
-      return '#059669';
+      return $r('app.color.widget_success');
     }
     if (!canToggle && hasSensor) {
-      return '#0369A1';
+      return $r('app.color.widget_accent_text');
     }
-    return '#7A8494';
+    return $r('app.color.widget_text_secondary');
   }
 
   private subFontWeight(isOn: boolean, canToggle: boolean, hasSensor: boolean): FontWeight {
@@ -103,19 +86,62 @@ struct WidgetCard {
   }
 
   @Builder
+  statusRow(subFontSize: number) {
+    Row({ space: 6 }) {
+      Circle()
+        .width(8)
+        .height(8)
+        .fill(this.subDotColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
+      Text(this.dev1Sub)
+        .fontSize(subFontSize)
+        .lineHeight(subFontSize + 4)
+        .fontWeight(this.subFontWeight(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
+        .fontColor(this.subTextColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .alignItems(VerticalAlign.Center)
+  }
+
+  // 与首页设备卡片一致的圆角图标块；卡片内使用纯白/纯黑变量形成层次。
+  @Builder
+  deviceIconBlock(size: number, iconSize: number, radius: number) {
+    Row() {
+      Image($r('app.media.ic_dev_generic'))
+        .width(iconSize)
+        .height(iconSize)
+        .objectFit(ImageFit.Contain)
+    }
+    .width(size)
+    .height(size)
+    .borderRadius(radius)
+    .backgroundColor($r('app.color.widget_tile'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .justifyContent(FlexAlign.Center)
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
   powerToggleButton(deviceDid: string, isOn: boolean, known: boolean) {
     Row() {
       Text(known ? (isOn ? '开' : '关') : '—')
-        .fontSize(12)
+        .fontSize(this.isCompact ? 14 : 15)
         .fontWeight(FontWeight.Bold)
-        .fontColor(isOn ? '#FFFFFF' : '#556070')
+        .fontColor(isOn && known ? '#FFFFFF' : $r('app.color.widget_text_primary'))
     }
-    .width(28)
-    .height(28)
-    .responseRegion({ x: -8, y: -8, width: 44, height: 44 })
+    .width(this.isCompact ? 34 : 42)
+    .height(this.isCompact ? 34 : 42)
+    .responseRegion({
+      x: this.isCompact ? -5 : -3,
+      y: this.isCompact ? -5 : -3,
+      width: this.isCompact ? 44 : 48,
+      height: this.isCompact ? 44 : 48
+    })
     .accessibilityText('切换电源')
-    .borderRadius(14)
-    .backgroundColor(isOn ? '#0A59F7' : '#1A000000')
+    .borderRadius(this.isCompact ? 17 : 21)
+    .backgroundColor(isOn && known ? $r('app.color.widget_selected') : $r('app.color.widget_control'))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
@@ -123,241 +149,227 @@ struct WidgetCard {
     })
   }
 
+  // 2x2 纯传感器卡片：沿用大号读数布局，补充图标并适配深色模式。
   @Builder
-  sensorTile(did: string, name: string, reading: string) {
+  compactSensorCard() {
     Column({ space: 4 }) {
-      Text(name)
-        .fontSize(12).fontColor('#405770').maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(reading)
-        .maxFontSize(22).minFontSize(12).maxLines(2)
-        .fontWeight(FontWeight.Bold).fontColor('#10385B').layoutWeight(1)
-    }
-    .alignItems(HorizontalAlign.Start)
-    .height('100%').layoutWeight(1).padding(10).borderRadius(14)
-    .backgroundColor('#F0FFFFFF')
-    .onClick(() => { this.openApp(did); })
-  }
-
-  build() {
-    Column({ space: this.isCompact ? 8 : 10 }) {
-      Row({ space: 6 }) {
-        Image($r('app.media.ico'))
-          .width(18)
-          .height(18)
-          .borderRadius(5)
-          .objectFit(ImageFit.Cover)
-
-        Text(this.homeName)
-          .fontSize(this.isCompact ? 13 : 15)
-          .fontWeight(FontWeight.Bold)
-          .fontColor('#FFFFFF')
+      Row({ space: 8 }) {
+        this.deviceIconBlock(30, 20, 10)
+        Text(this.dev1Name)
+          .fontSize(14)
+          .lineHeight(20)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.widget_text_primary'))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .layoutWeight(1)
-
-        Text(this.isCompact ? `${this.onlineCount}/${this.totalCount}` : `${this.onlineCount}/${this.totalCount} 在线`)
-          .fontSize(12)
-          .fontWeight(FontWeight.Medium)
-          .fontColor('#FFFFFF')
-          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
-          .borderRadius(10)
-          .backgroundColor('#33FFFFFF')
-          .accessibilityText('刷新卡片')
-          .responseRegion({ x: -6, y: -6, width: '125%', height: 32 })
-          .onClick(() => {
-            this.requestRefresh();
-          })
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
 
-      if (!this.isCompact && this.dev1HasSensor && this.dev2HasSensor && !this.dev1CanToggle && !this.dev2CanToggle) {
-        Row({ space: 8 }) {
-          this.sensorTile(this.dev1Did, this.dev1Name, this.dev1Sub)
-          this.sensorTile(this.dev2Did, this.dev2Name, this.dev2Sub)
-        }.width('100%').layoutWeight(1)
-      } else if (this.isCompact && !this.dev1CanToggle && this.dev1HasSensor) {
-        Column({ space: 2 }) {
-          Text(this.dev1Name)
+      Text(this.sensorTemp || this.sensorHum)
+        .maxFontSize(30)
+        .minFontSize(18)
+        .lineHeight(36)
+        .maxLines(1)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.widget_text_primary'))
+        .layoutWeight(1)
+
+      Row({ space: 6 }) {
+        if (this.sensorHum && this.sensorTemp) {
+          Text('湿度  ' + this.sensorHum)
             .fontSize(12)
-            .fontColor('#405770')
+            .lineHeight(16)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.widget_accent_text'))
             .maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.sensorTemp || this.sensorHum)
-            .fontWeight(FontWeight.Bold)
-            .fontColor('#10385B')
-            .maxFontSize(28)
-            .minFontSize(14)
-            .maxLines(1)
             .layoutWeight(1)
-          if (this.sensorHum && this.sensorTemp) {
-            Text('湿度  ' + this.sensorHum)
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#03698A')
-          }
+        }
+        if (this.sensorTime.length > 0) {
           Text(this.sensorTime + ' 更新')
+            .fontSize(12)
+            .lineHeight(16)
+            .fontColor($r('app.color.widget_text_secondary'))
             .maxLines(1)
-            .fontSize(10)
-            .fontColor('#526C80')
         }
-        .width('100%')
-        .layoutWeight(1)
-        .padding({ left: 10, right: 8, top: 7, bottom: 7 })
-        .borderRadius(14)
-        .backgroundColor('#F4FAFFFF')
-        .alignItems(HorizontalAlign.Start)
-        .onClick(() => { this.openApp(this.dev1Did); })
-      } else if (this.isCompact) {
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .padding(12)
+    .borderRadius(20)
+    .backgroundColor($r('app.color.widget_surface'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.SpaceBetween)
+    .onClick(() => {
+      this.openApp(this.dev1Did);
+    })
+  }
+
+  // 2x2 设备卡片：上方名称与状态，下方图标块与圆形电源键。
+  @Builder
+  compactDeviceCard() {
+    Column({ space: 6 }) {
+      Column({ space: 4 }) {
+        Text(this.dev1Name)
+          .fontSize(16)
+          .lineHeight(22)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.widget_text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+        this.statusRow(12)
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+
+      Row() {
+        this.deviceIconBlock(34, 23, 12)
+        if (this.dev1CanToggle) {
+          this.powerToggleButton(this.dev1Did, this.dev1IsOn, this.dev1Known)
+        }
+      }
+      .width('100%')
+      .justifyContent(FlexAlign.SpaceBetween)
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .padding(14)
+    .borderRadius(20)
+    .backgroundColor($r('app.color.widget_surface'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.SpaceBetween)
+    .onClick(() => {
+      this.openApp(this.dev1Did);
+    })
+  }
+
+  // 2x4 大卡片中的温度读数胶囊（直接读取状态变量，保证读数刷新）。
+  @Builder
+  sensorTempChip() {
+    Row({ space: 5 }) {
+      Text('温度')
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.widget_text_secondary'))
+        .maxLines(1)
+      Text(this.sensorTemp)
+        .fontSize(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.widget_text_primary'))
+        .maxLines(1)
+    }
+    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+    .borderRadius(11)
+    .backgroundColor($r('app.color.widget_tile'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  // 2x4 大卡片中的湿度读数胶囊。
+  @Builder
+  sensorHumChip() {
+    Row({ space: 5 }) {
+      Text('湿度')
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('app.color.widget_text_secondary'))
+        .maxLines(1)
+      Text(this.sensorHum)
+        .fontSize(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.widget_text_primary'))
+        .maxLines(1)
+    }
+    .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+    .borderRadius(11)
+    .backgroundColor($r('app.color.widget_tile'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  // 2x4 只展示一张大设备卡片：图标、名称/状态、圆形电源键与传感器读数。
+  @Builder
+  wideDeviceCard() {
+    Column({ space: 8 }) {
+      Row({ space: 12 }) {
+        this.deviceIconBlock(44, 28, 14)
         Column({ space: 4 }) {
-          Row({ space: 6 }) {
-            Text(this.dev1Name)
-              .fontSize(14)
-              .fontWeight(FontWeight.Medium)
-              .fontColor('#181C24')
-              .maxLines(2)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-            if (this.dev1CanToggle) {
-              this.powerToggleButton(this.dev1Did, this.dev1IsOn, this.dev1Known)
-            }
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Center)
-
-          Row({ space: 4 }) {
-            Circle()
-              .width(6)
-              .height(6)
-              .fill(this.subDotColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
-            Text(this.dev1Sub)
-              .fontSize(12)
-              .fontWeight(this.subFontWeight(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
-              .fontColor(this.subTextColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Center)
+          Text(this.dev1Name)
+            .fontSize(18)
+            .lineHeight(26)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.widget_text_primary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .width('100%')
+          this.statusRow(14)
         }
-        .width('100%')
         .layoutWeight(1)
-        .padding(10)
-        .borderRadius(14)
-        .backgroundColor('#F0FFFFFF')
-        .border({ width: 1, color: '#80FFFFFF' })
         .alignItems(HorizontalAlign.Start)
-        .justifyContent(FlexAlign.SpaceBetween)
-        .onClick(() => {
-          this.openApp(this.dev1Did);
-        })
-      } else {
-        Row({ space: 8 }) {
-          Column({ space: 4 }) {
-            Row({ space: 6 }) {
-              Text(this.dev1Name)
-                .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor('#181C24')
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
-              if (this.dev1CanToggle) {
-                this.powerToggleButton(this.dev1Did, this.dev1IsOn, this.dev1Known)
-              }
-            }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
+        if (this.dev1CanToggle) {
+          this.powerToggleButton(this.dev1Did, this.dev1IsOn, this.dev1Known)
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
 
-            Row({ space: 4 }) {
-              Circle()
-                .width(6)
-                .height(6)
-                .fill(this.subDotColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
-              Text(this.dev1Sub)
-                .fontSize(12)
-                .fontWeight(this.subFontWeight(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
-                .fontColor(this.subTextColor(this.dev1IsOn, this.dev1CanToggle, this.dev1HasSensor))
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
+      if (this.dev1HasSensor) {
+        Row() {
+          Row({ space: 6 }) {
+            if (this.sensorTemp.length > 0) {
+              this.sensorTempChip()
             }
-            .width('100%')
-            .alignItems(VerticalAlign.Center)
+            if (this.sensorHum.length > 0) {
+              this.sensorHumChip()
+            }
           }
-          .layoutWeight(1)
-          .height('100%')
-          .padding(10)
-          .borderRadius(14)
-          .backgroundColor('#F0FFFFFF')
-          .border({ width: 1, color: '#80FFFFFF' })
-          .alignItems(HorizontalAlign.Start)
-          .justifyContent(FlexAlign.SpaceBetween)
-          .onClick(() => {
-            this.openApp(this.dev1Did);
-          })
-
-          if (this.dev2Name.length > 0) {
-            Column({ space: 4 }) {
-              Row({ space: 6 }) {
-                Text(this.dev2Name)
-                  .fontSize(14)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor('#181C24')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .layoutWeight(1)
-                if (this.dev2CanToggle) {
-                  this.powerToggleButton(this.dev2Did, this.dev2IsOn, this.dev2Known)
-                }
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-
-              Row({ space: 4 }) {
-                Circle()
-                  .width(6)
-                  .height(6)
-                  .fill(this.subDotColor(this.dev2IsOn, this.dev2CanToggle, this.dev2HasSensor))
-                Text(this.dev2Sub)
-                  .fontSize(12)
-                  .fontWeight(this.subFontWeight(this.dev2IsOn, this.dev2CanToggle, this.dev2HasSensor))
-                  .fontColor(this.subTextColor(this.dev2IsOn, this.dev2CanToggle, this.dev2HasSensor))
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .layoutWeight(1)
-              }
-              .width('100%')
-              .alignItems(VerticalAlign.Center)
-            }
-            .layoutWeight(1)
-            .height('100%')
-            .padding(10)
-            .borderRadius(14)
-            .backgroundColor('#F0FFFFFF')
-            .border({ width: 1, color: '#80FFFFFF' })
-            .alignItems(HorizontalAlign.Start)
-            .justifyContent(FlexAlign.SpaceBetween)
-            .onClick(() => {
-              this.openApp(this.dev2Did);
-            })
+          if (this.sensorTime.length > 0) {
+            Text(this.sensorTime + ' 更新')
+              .fontSize(12)
+              .fontColor($r('app.color.widget_text_secondary'))
+              .maxLines(1)
           }
         }
         .width('100%')
-        .layoutWeight(1)
+        .justifyContent(FlexAlign.SpaceBetween)
+        .alignItems(VerticalAlign.Center)
+      }
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .padding(16)
+    .borderRadius(20)
+    .backgroundColor($r('app.color.widget_surface'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.SpaceBetween)
+    .onClick(() => {
+      this.openApp(this.dev1Did);
+    })
+  }
+
+  build() {
+    Column() {
+      if (this.isCompact) {
+        if (!this.dev1CanToggle && this.dev1HasSensor) {
+          this.compactSensorCard()
+        } else {
+          this.compactDeviceCard()
+        }
+      } else {
+        this.wideDeviceCard()
       }
     }
     .width('100%')
     .height('100%')
-    .padding(this.isCompact ? 12 : 14)
-    .linearGradient({
-      angle: 145,
-      colors: [['#4585C2', 0.0], ['#6BA8D9', 0.65], ['#8AC2E8', 1.0]]
-    })
-    .onClick(() => {
-      this.openApp('');
-    })
   }
 }

@@ -13,6 +13,15 @@
     { "name": "zhiju_text_secondary", "value": "#A5B1C1" },
     { "name": "zhiju_pressed", "value": "#252E38" },
     { "name": "zhiju_sheet", "value": "#1A222B" },
-    { "name": "zhiju_glass", "value": "#212B36" }
+    { "name": "zhiju_glass", "value": "#212B36" },
+    { "name": "widget_surface", "value": "#000000" },
+    { "name": "widget_text_primary", "value": "#F4F7FB" },
+    { "name": "widget_text_secondary", "value": "#9AA7B8" },
+    { "name": "widget_tile", "value": "#14191F" },
+    { "name": "widget_stroke", "value": "#242C36" },
+    { "name": "widget_control", "value": "#222B36" },
+    { "name": "widget_selected", "value": "#0A59F7" },
+    { "name": "widget_accent_text", "value": "#6BB6FF" },
+    { "name": "widget_success", "value": "#34D399" }
   ]
 }

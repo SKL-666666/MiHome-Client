@@ -250,7 +250,7 @@ struct AboutPage {
               '本项目以 GNU GPL v3 协议开源发布，详见仓库 LICENSE 文件。本软件为独立开源客户端，与小米官方无任何隶属关系，米家及相关标识版权归其各自所有者所有。')
 
             this.sectionCard('致谢',
-              '本次更新参考了上游项目鸿米家（miha_hm）和下游项目 HomoHome，特此感谢。')
+              '感谢开源社区与所有为本项目提供帮助的贡献者。')
           }
           .width('100%')
           .padding({ left: HwSpace.lg, right: HwSpace.lg, bottom: 24 })
