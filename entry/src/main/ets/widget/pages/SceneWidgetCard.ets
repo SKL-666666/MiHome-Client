@@ -15,6 +15,7 @@ const sceneWidgetStorage = new LocalStorage();
 struct SceneWidgetCard {
   @LocalStorageProp('homeName') homeName: string = '快捷场景';
   @LocalStorageProp('isCompact') isCompact: boolean = false;
+  @LocalStorageProp('isStrip') isStrip: boolean = false;
   @LocalStorageProp('statusText') statusText: string = '';
   @LocalStorageProp('s1Id') s1Id: string = '';
   @LocalStorageProp('s1HomeId') s1HomeId: string = '';
@@ -84,8 +85,47 @@ struct SceneWidgetCard {
     })
   }
 
+  // 1x2 细条场景卡：单个场景一行展示，点击直接执行。
+  @Builder
+  stripSceneCard() {
+    Row({ space: 8 }) {
+      Image($r('app.media.ico'))
+        .width(22)
+        .height(22)
+        .borderRadius(6)
+        .objectFit(ImageFit.Cover)
+      Text(this.s1Id.length > 0 ? this.s1Name : this.homeName)
+        .fontSize(14)
+        .fontWeight(FontWeight.Medium)
+        .fontColor('#FFFFFF')
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      Image((this.s1Name.includes('晚安') || this.s1Name.includes('睡眠') || this.s1Name.includes('夜'))
+        ? $r('app.media.ic_scene_night') : $r('app.media.ic_scene_bolt'))
+        .width(16)
+        .height(16)
+        .objectFit(ImageFit.Contain)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 12, right: 12 })
+    .borderRadius(18)
+    .linearGradient({
+      angle: 145,
+      colors: [['#3B6FD4', 0.0], ['#5F95E6', 0.65], ['#7CB4F0', 1.0]]
+    })
+    .alignItems(VerticalAlign.Center)
+    .onClick(() => {
+      this.triggerScene(this.s1Id, this.s1HomeId, this.s1Name);
+    })
+  }
+
   build() {
-    Column({ space: 8 }) {
+    if (this.isStrip) {
+      this.stripSceneCard()
+    } else {
+      Column({ space: 8 }) {
       Row({ space: 6 }) {
         Image($r('app.media.ico'))
           .width(18)
@@ -201,5 +241,6 @@ struct SceneWidgetCard {
     .onClick(() => {
       this.openSmartTab();
     })
+    }
   }
 }

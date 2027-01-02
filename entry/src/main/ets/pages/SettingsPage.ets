@@ -396,8 +396,8 @@ struct SettingsPage {
               this.sectionTitle('桌面与扩展')
               Column() {
                 Row({ space: 12 }) {
-                  this.rowIcon($r('sys.symbol.square_on_square_fill'))
-                  this.rowTexts('桌面卡片与小艺指令', '自定义卡片固定设备/场景，复制小艺与 NFC 快捷指令')
+                  this.rowIcon($r('sys.symbol.square_grid_2x2'))
+                  this.rowTexts('桌面卡片', '查看卡片规格、颜色与添加方式')
                   SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(16).fontColor([MijiaOverviewCardText])
                 }
                 .width('100%')

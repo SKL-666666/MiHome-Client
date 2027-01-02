@@ -16,7 +16,6 @@
     "pages/SceneCreatePage",
     "pages/WidgetManagePage",
     "pages/FamilyMembersPage",
-    "pages/VoiceControlPage",
     "pages/GatewaysPage",
     "pages/ThirdPartyPlatformsPage",
     "pages/HomeManagePage",

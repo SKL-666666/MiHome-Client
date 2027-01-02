@@ -26,6 +26,7 @@ struct WidgetEditPage {
   @State applying: boolean = false;
   @State applyingDid: string = '';
   @State errorMessage: string = '';
+  @State isSceneMode: boolean = false;
 
   aboutToAppear(): void {
     this.reloadState();
@@ -36,13 +37,20 @@ struct WidgetEditPage {
   }
 
   private reloadState(): void {
-    const state: WidgetEditState = WidgetSyncService.loadWidgetEditState(this.hostContext(), this.formId);
+    const sceneMode: boolean = this.formId.length > 0 &&
+      WidgetSyncService.isSceneForm(this.hostContext(), this.formId);
+    this.isSceneMode = sceneMode;
+    const state: WidgetEditState = sceneMode
+      ? WidgetSyncService.loadSceneEditState(this.hostContext(), this.formId)
+      : WidgetSyncService.loadWidgetEditState(this.hostContext(), this.formId);
     this.devices = state.devices;
     this.selectedDid = state.selectedDid;
     if (this.formId.length === 0) {
       this.errorMessage = '未获取到卡片信息，请关闭后重试';
     } else if (this.devices.length === 0) {
-      this.errorMessage = '暂无可选设备，请先打开 米居 刷新设备';
+      this.errorMessage = sceneMode
+        ? '暂无可选场景，请先打开 米居 进入智能页刷新场景'
+        : '暂无可选设备，请先打开 米居 刷新设备';
     } else {
       this.errorMessage = '';
     }
@@ -50,7 +58,7 @@ struct WidgetEditPage {
 
   private selectedName(did: string): string {
     if (did.length === 0) {
-      return '自动推荐';
+      return this.isSceneMode ? '自动选择' : '自动推荐';
     }
     for (let i = 0; i < this.devices.length; i++) {
       if (this.devices[i].did === did) {
@@ -66,8 +74,9 @@ struct WidgetEditPage {
     }
     this.applying = true;
     this.applyingDid = did;
-    const ok = await WidgetSyncService.applyWidgetEditDevice(
-      this.hostContext(), this.formId, this.previewFormId, did);
+    const ok: boolean = this.isSceneMode
+      ? await WidgetSyncService.applySceneEdit(this.hostContext(), this.formId, this.previewFormId, did)
+      : await WidgetSyncService.applyWidgetEditDevice(this.hostContext(), this.formId, this.previewFormId, did);
     this.applying = false;
     this.applyingDid = '';
     if (!ok) {
@@ -77,7 +86,9 @@ struct WidgetEditPage {
     this.selectedDid = did;
     const name = this.selectedName(did);
     this.getUIContext().getPromptAction().showToast({
-      message: did.length > 0 ? `已选择「${name}」` : '已恢复自动推荐'
+      message: did.length > 0
+        ? (this.isSceneMode ? `已选择场景「${name}」` : `已选择「${name}」`)
+        : (this.isSceneMode ? '已恢复自动选择' : '已恢复自动推荐')
     });
   }
 
@@ -145,12 +156,14 @@ struct WidgetEditPage {
   build() {
     Column() {
       Column({ space: 3 }) {
-        Text('选择卡片设备')
+        Text(this.isSceneMode ? '选择卡片场景' : '选择卡片设备')
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.widget_text_primary'))
           .width('100%')
-        Text('点选后立即生效，桌面卡片预览会同步更新')
+        Text(this.isSceneMode
+          ? '点选后立即生效，场景卡片会优先显示该场景并可点击执行'
+          : '点选后立即生效，桌面卡片预览会同步更新')
           .fontSize(12)
           .fontColor($r('app.color.widget_text_secondary'))
           .width('100%')
@@ -168,7 +181,8 @@ struct WidgetEditPage {
       } else {
         List({ space: 8 }) {
           ListItem() {
-            this.selectionRow('', '自动推荐', '跟随卡片默认设备，不单独固定')
+            this.selectionRow('', this.isSceneMode ? '自动选择' : '自动推荐',
+              this.isSceneMode ? '按场景列表默认顺序展示，不单独固定' : '跟随卡片默认设备，不单独固定')
           }
 
           ForEach(this.devices, (device: WidgetEditDeviceOption) => {

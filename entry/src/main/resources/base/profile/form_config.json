@@ -18,6 +18,7 @@
       "updateDuration": 1,
       "defaultDimension": "2*4",
       "supportDimensions": [
+        "1*2",
         "2*2",
         "2*4"
       ]
@@ -39,6 +40,7 @@
       "updateDuration": 2,
       "defaultDimension": "2*4",
       "supportDimensions": [
+        "1*2",
         "2*2",
         "2*4"
       ]

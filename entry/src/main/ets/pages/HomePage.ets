@@ -2211,7 +2211,7 @@ struct HomePage {
     this.consumePendingDeviceDetail();
   }
 
-  /** 消费快捷方式 / 小艺指令的待切标签页 */
+  /** 消费快捷方式 / 快捷链接的待切标签页 */
   private consumePendingHomeTab(): void {
     const tab = this.pendingHomeTab;
     if (tab === undefined || tab < 0) {
@@ -2459,6 +2459,9 @@ struct HomePage {
         for (const id of WidgetSyncService.deviceFormIds(context, compact)) {
           for (const did of WidgetSyncService.devicePins(context, id, compact)) pinnedWidgetDids.add(did);
         }
+      }
+      for (const id of WidgetSyncService.deviceFormIdsByDimension(context, 1)) {
+        for (const did of WidgetSyncService.devicePinsForDimension(context, id, 1)) pinnedWidgetDids.add(did);
       }
       const pm25Targets: InfoPropertyTarget[] = [];
       const switchTargets: InfoPropertyTarget[] = [];
@@ -3235,6 +3238,54 @@ struct HomePage {
     });
   }
 
+  /** 首页长按设备卡片 → 添加到桌面卡片：把设备固定到当前已发布的所有设备卡片（1×2 / 2×2 / 2×4） */
+  private addDeviceToWidget(did: string): void {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    const forms: string[] = [];
+    for (const compact of [false, true]) {
+      for (const id of WidgetSyncService.deviceFormIds(context, compact)) {
+        if (!forms.includes(id)) {
+          forms.push(id);
+        }
+      }
+    }
+    for (const id of WidgetSyncService.deviceFormIdsByDimension(context, 1)) {
+      if (!forms.includes(id)) {
+        forms.push(id);
+      }
+    }
+    if (forms.length === 0) {
+      this.getUIContext().getPromptAction().showToast({ message: '请先在桌面添加米居卡片' });
+      return;
+    }
+    for (const id of forms) {
+      WidgetSyncService.pinDeviceToForm(context, id, did);
+    }
+    Haptic.soft();
+    this.getUIContext().getPromptAction().showToast({ message: '已添加到桌面卡片' });
+  }
+
+  /** 智能页长按场景卡片 → 添加到桌面卡片：把场景放到场景卡片最前面 */
+  private addSceneToWidget(sceneId: string): void {
+    const context = this.getUIContext().getHostContext() as common.Context;
+    WidgetSyncService.pinSceneToWidget(context, sceneId);
+    Haptic.soft();
+    this.getUIContext().getPromptAction().showToast({ message: '已添加到桌面卡片' });
+  }
+
+  @Builder
+  sceneWidgetMenu(sceneId: string) {
+    Menu() {
+      MenuItem({
+        content: '添加到桌面卡片',
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
+      })
+        .onClick(() => {
+          this.addSceneToWidget(sceneId);
+        })
+    }
+  }
+
   @Builder
   deviceContextMenu(device: XiaomiDevice, card: HomeCard) {
     Menu() {
@@ -3244,6 +3295,13 @@ struct HomePage {
       })
         .onClick(() => {
           this.toggleDeviceFavorite(device.did);
+        })
+      MenuItem({
+        content: '添加到桌面卡片',
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.square_grid_2x2'))
+      })
+        .onClick(() => {
+          this.addDeviceToWidget(device.did);
         })
       MenuItem({
         content: this.isHomeCardPinned(card.key) ? '取消置顶' : '置顶卡片',
@@ -5582,11 +5640,6 @@ struct HomePage {
           this.pageInfos.pushPathByName('deviceManage', new DeviceManageRouteParam());
         })
         Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
-        this.mineCustomIconRow($r('sys.symbol.mic'), '语音控制', () => {
-          FeedbackLogService.recordOperation('UI', '进入语音控制页');
-          this.getUIContext().getRouter().pushUrl({ url: 'pages/VoiceControlPage' });
-        })
-        Divider().color(this.isDarkMode ? '#22FFFFFF' : '#14000000').margin({ left: 66, right: 16 })
         this.mineCustomIconRow($r('sys.symbol.wifi_router'), '中枢与网关', () => {
           FeedbackLogService.recordOperation('UI', '进入中枢与网关页');
           this.getUIContext().getRouter().pushUrl({ url: 'pages/GatewaysPage' });
@@ -6525,6 +6578,7 @@ struct HomePage {
         this.execLocalScene(scene);
       }
     })
+      .bindContextMenu(this.sceneWidgetMenu(scene.sceneId), ResponseType.LongPress)
   }
 
   @Builder
@@ -6550,6 +6604,7 @@ struct HomePage {
         this.toggleCloudScene(scene, on);
       }
     })
+      .bindContextMenu(this.sceneWidgetMenu(scene.sceneId), ResponseType.LongPress)
   }
 
   @Builder

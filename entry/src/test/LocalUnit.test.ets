@@ -51,7 +51,7 @@ import { userMessage, XiaomiError, XiaomiCloudError, XiaomiNetworkError, XiaomiT
   LanConnectionError } from '../main/ets/models/XiaomiErrors';
 import { mijiaParamsToForm, rc4 } from '../main/ets/utils/MijiaCrypto';
 import { bytesToHex, stringToBytes } from '../main/ets/utils/CryptoUtils';
-import { parseMijiaUri } from '../main/ets/services/XiaoyiActionService';
+import { parseQuickLinkUri } from '../main/ets/services/QuickLinkService';
 import { extractProductIconUrl, isIconMissExpired } from '../main/ets/services/DeviceIconService';
 import { isRetryableReadUri } from '../main/ets/cloud/MijiaApiClient';
 import { hasCjkText, resolveAppFontFamily } from '../main/ets/utils/CustomFonts';
@@ -839,23 +839,23 @@ export default function localUnitTest() {
       expect(val).assertEqual('ok');
     });
 
-    it('xiaoyiUriParsing', 0, () => {
-      const smart = parseMijiaUri('mijia://smart');
+    it('quickLinkUriParsing', 0, () => {
+      const smart = parseQuickLinkUri('mijia://smart');
       expect(smart !== null).assertTrue();
       expect(smart?.host).assertEqual('smart');
 
-      const zhijuSmart = parseMijiaUri('zhiju://lights-off');
+      const zhijuSmart = parseQuickLinkUri('zhiju://lights-off');
       expect(zhijuSmart !== null).assertTrue();
       expect(zhijuSmart?.host).assertEqual('lights-off');
 
-      const dev = parseMijiaUri('zhiju://device?did=12345&power=toggle&name=%E5%90%B8%E9%A1%B6%E7%81%AF');
+      const dev = parseQuickLinkUri('zhiju://device?did=12345&power=toggle&name=%E5%90%B8%E9%A1%B6%E7%81%AF');
       expect(dev !== null).assertTrue();
       expect(dev?.host).assertEqual('device');
       expect(dev?.params.get('did')).assertEqual('12345');
       expect(dev?.params.get('power')).assertEqual('toggle');
       expect(dev?.params.get('name')).assertEqual('吸顶灯');
 
-      expect(parseMijiaUri('https://example.com') === null).assertTrue();
+      expect(parseQuickLinkUri('https://example.com') === null).assertTrue();
     });
 
     it('deviceIconExtractionAndMissTtl', 0, () => {

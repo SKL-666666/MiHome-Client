@@ -27,7 +27,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { uiAppearance, window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { xiaomiOAuthSession } from '../services/XiaomiOAuthSession';
-import { xiaoyiActionService, XiaoyiActionResult } from '../services/XiaoyiActionService';
+import { quickLinkService, QuickLinkResult } from '../services/QuickLinkService';
 import { DeviceNotificationService } from '../services/DeviceNotificationService';
 import { xiaomiDataService } from '../services/XiaomiDataService';
 import { FeedbackLogService } from '../services/FeedbackLogService';
@@ -38,7 +38,6 @@ import { HarmonyShareService } from '../services/HarmonyShareService';
 import { describeSystemMaterialStatus } from '../utils/SystemMaterial';
 import { loadCustomFonts } from '../utils/CustomFonts';
 import { applyAppTheme } from '../utils/DesignTokens';
-
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
@@ -179,12 +178,12 @@ export default class EntryAbility extends UIAbility {
     const notificationService = new DeviceNotificationService(xiaomiDataService.getEventBus());
     notificationService.start();
     holdingHandService.setEnabled(smartHoldingEnabled);
-    // 冷启动经通知点入或小艺/快捷方式唤起时，解析 want 动作
+    // 冷启动经通知点入或快捷方式 / NFC 唤起时，解析 want 动作
     this.handleNotificationWant(want);
     this.handleActionWant(want);
   }
 
-  /** 解析 zhiju:// 与 mijia:// 指令链接（小艺快捷指令 / 桌面快捷方式） */
+  /** 解析 zhiju:// 与 mijia:// 快捷链接（NFC 标签 / 桌面快捷方式） */
   private handleActionWant(want: Want): void {
     const uri = want.uri;
     if (typeof uri !== 'string') {
@@ -194,7 +193,7 @@ export default class EntryAbility extends UIAbility {
     if (!lower.startsWith('zhiju://') && !lower.startsWith('mijia://')) {
       return;
     }
-    xiaoyiActionService.executeUri(uri, this.context).then((res: XiaoyiActionResult): void => {
+    quickLinkService.executeUri(uri, this.context).then((res: QuickLinkResult): void => {
       if (res.openDid !== undefined && res.openDid.length > 0) {
         AppStorage.setOrCreate('pendingDeviceDetailDid', res.openDid);
       }
@@ -354,7 +353,7 @@ export default class EntryAbility extends UIAbility {
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onNewWant');
-    // 热启动经通知点入或小艺/快捷方式唤起时同样解析
+    // 热启动经通知点入或快捷方式唤起时同样解析
     this.handleNotificationWant(want);
     this.handleActionWant(want);
     xiaomiOAuthSession.handleCallback(want).catch((err: Error) => {

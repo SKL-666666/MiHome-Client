@@ -14,6 +14,7 @@ const widgetStorage = new LocalStorage();
 @Component
 struct WidgetCard {
   @LocalStorageProp('isCompact') isCompact: boolean = false;
+  @LocalStorageProp('isStrip') isStrip: boolean = false;
   @LocalStorageProp('dev1Did') dev1Did: string = '';
   @LocalStorageProp('dev1Name') dev1Name: string = '打开 米居';
   @LocalStorageProp('dev1Sub') dev1Sub: string = '点击查看设备';
@@ -127,20 +128,20 @@ struct WidgetCard {
   powerToggleButton(deviceDid: string, isOn: boolean, known: boolean) {
     Row() {
       Text(known ? (isOn ? '开' : '关') : '—')
-        .fontSize(this.isCompact ? 14 : 15)
+        .fontSize(this.isCompact ? 14 : (this.isStrip ? 13 : 15))
         .fontWeight(FontWeight.Bold)
         .fontColor(isOn && known ? '#FFFFFF' : $r('app.color.widget_text_primary'))
     }
-    .width(this.isCompact ? 34 : 42)
-    .height(this.isCompact ? 34 : 42)
+    .width(this.isCompact ? 34 : (this.isStrip ? 30 : 42))
+    .height(this.isCompact ? 34 : (this.isStrip ? 30 : 42))
     .responseRegion({
-      x: this.isCompact ? -5 : -3,
-      y: this.isCompact ? -5 : -3,
-      width: this.isCompact ? 44 : 48,
-      height: this.isCompact ? 44 : 48
+      x: this.isCompact ? -5 : (this.isStrip ? -6 : -3),
+      y: this.isCompact ? -5 : (this.isStrip ? -6 : -3),
+      width: this.isCompact ? 44 : (this.isStrip ? 42 : 48),
+      height: this.isCompact ? 44 : (this.isStrip ? 42 : 48)
     })
     .accessibilityText('切换电源')
-    .borderRadius(this.isCompact ? 17 : 21)
+    .borderRadius(this.isCompact ? 17 : (this.isStrip ? 15 : 21))
     .backgroundColor(isOn && known ? $r('app.color.widget_selected') : $r('app.color.widget_control'))
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
@@ -357,9 +358,45 @@ struct WidgetCard {
     })
   }
 
+  // 1x2 细条卡片：单台设备的紧凑单行布局（图标 + 名称/状态 + 电源键）。
+  @Builder
+  stripDeviceCard() {
+    Row({ space: 10 }) {
+      this.deviceIconBlock(32, 22, 10)
+      Column({ space: 1 }) {
+        Text(this.dev1Name)
+          .fontSize(14)
+          .lineHeight(19)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.widget_text_primary'))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+        this.statusRow(11)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      if (this.dev1CanToggle) {
+        this.powerToggleButton(this.dev1Did, this.dev1IsOn, this.dev1Known)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+    .borderRadius(18)
+    .backgroundColor($r('app.color.widget_surface'))
+    .border({ width: 1, color: $r('app.color.widget_stroke') })
+    .alignItems(VerticalAlign.Center)
+    .onClick(() => {
+      this.openApp(this.dev1Did);
+    })
+  }
+
   build() {
     Column() {
-      if (this.isCompact) {
+      if (this.isStrip) {
+        this.stripDeviceCard()
+      } else if (this.isCompact) {
         if (!this.dev1CanToggle && this.dev1HasSensor) {
           this.compactSensorCard()
         } else {

@@ -46,6 +46,11 @@ export function widgetPinKey(formId: string, compact: boolean): string {
   const key = compact ? 'widget_compact_did_v1' : 'widget_pinned_dids_v1';
   return formId ? key + '_' + formId : key;
 }
+
+/** 1×2 细条卡片（单台设备）的固定设备 key */
+export function widgetStripPinKey(formId: string): string {
+  return formId ? 'widget_strip_did_v1_' + formId : 'widget_strip_did_v1';
+}
 export const WIDGET_PINNED_SCENES_KEY = 'widget_pinned_scenes_v1';
 export const WIDGET_CACHED_SCENES_KEY = 'widget_cached_scenes_v1';
 export const WIDGET_SENSOR_PROPS_KEY = 'widget_sensor_props_v1';
@@ -54,7 +59,8 @@ export const WIDGET_SENSOR_READINGS_KEY = 'widget_sensor_readings_v1';
 export const FORM_NAME_HOME = 'home_widget';
 export const FORM_NAME_SCENE = 'scene_widget';
 
-/** ArkTS 卡片 2x2 尺寸枚举值为 2，2x4 为 3 */
+/** ArkTS 卡片 1x2 尺寸枚举值为 1，2x2 为 2，2x4 为 3 */
+export const FORM_DIMENSION_1X2 = 1;
 export const FORM_DIMENSION_2X2 = 2;
 export const FORM_DIMENSION_2X4 = 3;
 
@@ -82,6 +88,7 @@ export interface WidgetPayload {
   onlineCount: number;
   totalCount: number;
   isCompact: boolean;
+  isStrip: boolean;
   dev1Did: string;
   dev1Name: string;
   dev1Sub: string;
@@ -104,6 +111,7 @@ export interface WidgetPayload {
 export interface SceneWidgetPayload {
   homeName: string;
   isCompact: boolean;
+  isStrip: boolean;
   statusText: string;
   s1Id: string;
   s1HomeId: string;
@@ -164,9 +172,28 @@ export class WidgetSyncService {
 
   static deviceFormIds(context: common.Context, compact: boolean): string[] {
     const dimension = compact ? FORM_DIMENSION_2X2 : FORM_DIMENSION_2X4;
+    return WidgetSyncService.deviceFormIdsByDimension(context, dimension);
+  }
+
+  static deviceFormIdsByDimension(context: common.Context, dimension: number): string[] {
     return WidgetSyncService.loadForms(context)
       .filter((form: StoredFormEntry) => form.formName === FORM_NAME_HOME && form.dimension === dimension)
       .map((form: StoredFormEntry) => form.formId);
+  }
+
+  /** 按卡片尺寸读取固定设备：1×2 为单值，2×2 为单值，2×4 为数组 */
+  static devicePinsForDimension(context: common.Context, formId: string, dimension: number): string[] {
+    if (dimension === FORM_DIMENSION_1X2) {
+      try {
+        const prefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+        const fallback = prefs.getSync(widgetStripPinKey(''), '');
+        const value = prefs.getSync(widgetStripPinKey(formId), fallback);
+        return typeof value === 'string' && value.length > 0 ? [value] : [];
+      } catch (_err) {
+        return [];
+      }
+    }
+    return WidgetSyncService.devicePins(context, formId, dimension === FORM_DIMENSION_2X2);
   }
 
   static devicePins(context: common.Context, formId: string, compact: boolean): string[] {
@@ -461,6 +488,7 @@ export class WidgetSyncService {
       const prefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
       prefs.deleteSync(widgetPinKey(formId, true));
       prefs.deleteSync(widgetPinKey(formId, false));
+      prefs.deleteSync(widgetStripPinKey(formId));
       WidgetSyncService.refreshAllWidgets(context);
       prefs.flush().catch((): void => {});
     } catch (_err) {
@@ -480,12 +508,47 @@ export class WidgetSyncService {
     return { formId: formId, formName: FORM_NAME_HOME, dimension: FORM_DIMENSION_2X4 };
   }
 
-  /** 缓存当前家庭的手动场景列表，供桌面「快捷场景」卡片使用 */
+  /** 把设备固定到指定桌面卡片（按卡片尺寸写入对应的 pin 并刷新该卡片） */
+  static pinDeviceToForm(context: common.Context, formId: string, did: string): void {
+    const entry = WidgetSyncService.getFormEntry(context, formId);
+    const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+    if (entry.dimension === FORM_DIMENSION_1X2) {
+      settingsPrefs.putSync(widgetStripPinKey(formId), did);
+    } else if (entry.dimension === FORM_DIMENSION_2X2) {
+      settingsPrefs.putSync(widgetPinKey(formId, true), did);
+    } else {
+      settingsPrefs.putSync(widgetPinKey(formId, false), JSON.stringify(did.length > 0 ? [did] : []));
+    }
+    settingsPrefs.flush().catch((): void => {
+    });
+    WidgetSyncService.updateSingleForm(context, formId);
+  }
+
+  /** 把场景放到桌面场景卡片的最前面并刷新所有卡片 */
+  static pinSceneToWidget(context: common.Context, sceneId: string): void {
+    if (sceneId.length === 0) {
+      return;
+    }
+    const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+    const pinned = WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_PINNED_SCENES_KEY, ''));
+    const updated: string[] = [sceneId];
+    for (let i = 0; i < pinned.length; i++) {
+      if (pinned[i] !== sceneId && updated.length < 12) {
+        updated.push(pinned[i]);
+      }
+    }
+    settingsPrefs.putSync(WIDGET_PINNED_SCENES_KEY, JSON.stringify(updated));
+    settingsPrefs.flush().catch((): void => {
+    });
+    WidgetSyncService.refreshAllWidgets(context);
+  }
+
+  /** 缓存当前家庭的云端场景列表（手动 + 自动化），供桌面「快捷场景」卡片使用 */
   static cacheManualScenes(context: common.Context, scenes: XiaomiScene[]): void {
     try {
       const manual: CachedWidgetScene[] = [];
       for (let i = 0; i < scenes.length; i++) {
-        if (scenes[i].type === 'manual' && scenes[i].sceneId.length > 0) {
+        if (scenes[i].sceneId.length > 0) {
           manual.push({
             sceneId: scenes[i].sceneId,
             homeId: scenes[i].homeId,
@@ -535,6 +598,7 @@ export class WidgetSyncService {
     dimension: number = FORM_DIMENSION_2X4,
     statusText: string = ''
   ): SceneWidgetPayload {
+    const isStrip = dimension === FORM_DIMENSION_1X2;
     const isCompact = dimension === FORM_DIMENSION_2X2;
     let homeName = '快捷场景';
     const picked: CachedWidgetScene[] = [];
@@ -554,7 +618,7 @@ export class WidgetSyncService {
           added.add(target.sceneId);
         }
       }
-      const single = isCompact && pinnedIds.length === 1 && picked.length === 1;
+      const single = (isCompact || isStrip) && pinnedIds.length === 1 && picked.length === 1;
       for (let i = 0; !single && i < cached.length; i++) {
         if (!added.has(cached[i].sceneId)) {
           picked.push(cached[i]);
@@ -563,14 +627,15 @@ export class WidgetSyncService {
       }
     } catch (_err) {
     }
-    const maxCount = isCompact ? 2 : 4;
+    const maxCount = isStrip ? 1 : (isCompact ? 2 : 4);
     const s1 = picked.length > 0 ? picked[0] : undefined;
-    const s2 = picked.length > 1 ? picked[1] : undefined;
+    const s2 = maxCount > 1 && picked.length > 1 ? picked[1] : undefined;
     const s3 = maxCount > 2 && picked.length > 2 ? picked[2] : undefined;
     const s4 = maxCount > 3 && picked.length > 3 ? picked[3] : undefined;
     return {
       homeName: homeName,
       isCompact: isCompact,
+      isStrip: isStrip,
       statusText: statusText,
       s1Id: s1 !== undefined ? s1.sceneId : '',
       s1HomeId: s1 !== undefined ? s1.homeId : '',
@@ -588,12 +653,14 @@ export class WidgetSyncService {
   }
 
   static buildPayload(context: common.Context, dimension: number, formId: string): WidgetPayload {
+    const isStrip = dimension === FORM_DIMENSION_1X2;
     const isCompact = dimension === FORM_DIMENSION_2X2;
     const fallback: WidgetPayload = {
       homeName: '我的家庭',
       onlineCount: 0,
       totalCount: 0,
       isCompact: isCompact,
+      isStrip: isStrip,
       dev1Did: '',
       dev1Name: '打开 米居 查看设备',
       dev1Sub: '点击进入应用',
@@ -619,8 +686,9 @@ export class WidgetSyncService {
       const selectedHomeNameRaw = settingsPrefs.getSync('selectedHomeName', '');
       const selectedHomeName = typeof selectedHomeNameRaw === 'string' ? selectedHomeNameRaw : '';
       const compactDid = isCompact ? WidgetSyncService.devicePins(context, formId, true)[0] ?? '' : '';
+      const stripDid = isStrip ? WidgetSyncService.devicePinsForDimension(context, formId, FORM_DIMENSION_1X2)[0] ?? '' : '';
       const wideId = isCompact ? WidgetSyncService.deviceFormIds(context, false)[0] ?? '' : formId;
-      const pins = WidgetSyncService.devicePins(context, wideId, false);
+      const pins = isStrip ? [] : WidgetSyncService.devicePins(context, wideId, false);
       const favoriteDids = WidgetSyncService.parseStringArray(settingsPrefs.getSync(FAVORITES_KEY, ''));
       const nameOverrides = WidgetSyncService.parseStringMap(settingsPrefs.getSync(NAME_OVERRIDES_KEY, ''));
       const powerProps = WidgetSyncService.parseQuickPowerProps(settingsPrefs.getSync(QUICK_POWER_PROPS_KEY, ''));
@@ -645,13 +713,14 @@ export class WidgetSyncService {
       const homeId = selectedHomeId || homes[0]?.homeId || '';
       const home = homes.find((item: XiaomiHome) => item.homeId === homeId);
       let homeName = homeId === ALL_HOMES_ID ? '全部家庭' : home?.name || selectedHomeName || '我的家庭';
-      const ids = WidgetSyncService.deviceFormIds(context, isCompact);
+      const ids = WidgetSyncService.deviceFormIdsByDimension(context, dimension);
       const index = ids.indexOf(formId);
       if (ids.length > 1 && index >= 0) homeName = `${index + 1} · ${homeName}`;
       const devices = snapshotDevices(JSON.parse(String(devicesRaw || '{}')) as Record<string, XiaomiDevice>);
       const hidden = WidgetSyncService.parseStringArray(settingsPrefs.getSync(REMOVED_KEY, ''));
       const available = widgetDevices(Object.values(devices), homeId, hidden);
-      const pinnedDids = visiblePins(widgetDeviceOrder(pins, compactDid, isCompact), available);
+      const pinnedDids = visiblePins(
+        widgetDeviceOrder(pins, compactDid.length > 0 ? compactDid : stripDid, isCompact || isStrip), available);
       const online = available.filter((device: XiaomiDevice) => device.online);
       const onlineCount = online.length;
       const totalCount = available.length;
@@ -683,6 +752,7 @@ export class WidgetSyncService {
         onlineCount: onlineCount,
         totalCount: totalCount,
         isCompact: isCompact,
+        isStrip: isStrip,
         dev1Did: dev1Did,
         dev1Name: WidgetSyncService.resolveDeviceName(dev1, nameOverrides, '暂无在线设备'),
         dev1Sub: WidgetSyncService.resolveDeviceSub(dev1, dev1State, dev1SensorSummary),
@@ -732,7 +802,9 @@ export class WidgetSyncService {
       const available = widgetDevices(Object.values(allDevices), homeId, hidden);
       const entry = WidgetSyncService.getFormEntry(context, formId);
       const compact = entry.dimension === FORM_DIMENSION_2X2;
-      const pins = WidgetSyncService.devicePins(context, formId, compact);
+      const pins = entry.dimension === FORM_DIMENSION_1X2
+        ? WidgetSyncService.devicePinsForDimension(context, formId, FORM_DIMENSION_1X2)
+        : WidgetSyncService.devicePins(context, formId, compact);
       if (pins.length > 0 && available.some((device: XiaomiDevice): boolean => device.did === pins[0])) {
         result.selectedDid = pins[0];
       }
@@ -786,7 +858,9 @@ export class WidgetSyncService {
       const entry = WidgetSyncService.getFormEntry(context, formId);
       const compact = entry.dimension === FORM_DIMENSION_2X2;
       const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
-      if (compact) {
+      if (entry.dimension === FORM_DIMENSION_1X2) {
+        settingsPrefs.putSync(widgetStripPinKey(formId), did);
+      } else if (compact) {
         settingsPrefs.putSync(widgetPinKey(formId, true), did);
       } else {
         settingsPrefs.putSync(widgetPinKey(formId, false),
@@ -794,6 +868,7 @@ export class WidgetSyncService {
       }
       if (previewFormId.length > 0 && previewFormId !== formId) {
         // 预览卡片可能在编辑期间刷新，写入同样的临时固定值以保持一致。
+        settingsPrefs.putSync(widgetStripPinKey(previewFormId), did);
         settingsPrefs.putSync(widgetPinKey(previewFormId, true), did);
         settingsPrefs.putSync(widgetPinKey(previewFormId, false),
           JSON.stringify(did.length > 0 ? [did] : []));
@@ -801,6 +876,82 @@ export class WidgetSyncService {
       await settingsPrefs.flush();
       const payload = WidgetSyncService.buildPayload(context, entry.dimension, formId);
       const data = formBindingData.createFormBindingData(payload);
+      try {
+        await formProvider.updateForm(formId, data);
+      } catch (_updateErr) {
+        return false;
+      }
+      if (previewFormId.length > 0) {
+        try {
+          await formProvider.updateForm(previewFormId, data);
+        } catch (_previewErr) {
+        }
+      }
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  /** 当前被编辑的卡片是否为「快捷场景」卡片 */
+  static isSceneForm(context: common.Context, formId: string): boolean {
+    const entry = WidgetSyncService.getFormEntry(context, formId);
+    return entry.formName === FORM_NAME_SCENE;
+  }
+
+  /**
+   * 场景卡片的系统编辑数据：返回已缓存的云端场景列表，以及当前固定（置顶）的场景。
+   * selectedDid 复用设备编辑字段语义，存放 sceneId。
+   */
+  static loadSceneEditState(context: common.Context, formId: string): WidgetEditState {
+    const result: WidgetEditState = { formId: formId, selectedDid: '', devices: [] };
+    if (formId.length === 0) {
+      return result;
+    }
+    try {
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      const pinnedIds = WidgetSyncService.parseStringArray(settingsPrefs.getSync(WIDGET_PINNED_SCENES_KEY, ''));
+      const cached = WidgetSyncService.loadCachedManualScenes(context);
+      if (pinnedIds.length > 0 && cached.some((scene: CachedWidgetScene): boolean => scene.sceneId === pinnedIds[0])) {
+        result.selectedDid = pinnedIds[0];
+      }
+      const options: WidgetEditDeviceOption[] = [];
+      for (let i = 0; i < cached.length; i++) {
+        const scene = cached[i];
+        options.push({
+          did: scene.sceneId,
+          name: scene.name,
+          statusText: '点击卡片立即执行',
+          online: true
+        });
+      }
+      result.devices = options;
+    } catch (_err) {
+    }
+    return result;
+  }
+
+  /**
+   * 场景卡片编辑：点选后立即把该场景置顶（传入唯一固定场景），并刷新卡片与预览。
+   * sceneId 为空时清除固定场景，回到默认顺序。
+   */
+  static async applySceneEdit(
+    context: common.Context,
+    formId: string,
+    previewFormId: string,
+    sceneId: string
+  ): Promise<boolean> {
+    if (formId.length === 0) {
+      return false;
+    }
+    try {
+      const entry = WidgetSyncService.getFormEntry(context, formId);
+      const settingsPrefs = preferences.getPreferencesSync(context, { name: SETTINGS_STORE_NAME });
+      const pinned = sceneId.length > 0 ? [sceneId] : [];
+      settingsPrefs.putSync(WIDGET_PINNED_SCENES_KEY, JSON.stringify(pinned));
+      await settingsPrefs.flush();
+      const data = formBindingData.createFormBindingData(
+        WidgetSyncService.buildScenePayload(context, entry.dimension, ''));
       try {
         await formProvider.updateForm(formId, data);
       } catch (_updateErr) {
