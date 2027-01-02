@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { utf8ToBytes, bytesToUtf8, concatBytes, writeBe32, randomUuid } from './P2pUtils';
+import { utf8ToBytes, bytesToUtf8, concatBytes, writeBe32 } from './P2pUtils';
 import { chacha20Xor } from './SalsaCore';
 import { randomBytes } from './P2pUtils';
 import { MediaPacket, MissMedia } from './MissMedia';
@@ -23,8 +23,8 @@ export const CMD_DEV_INFO_REQ = 0x110;
 /** 认证后命令的信封：真实命令 id 与 body 一起加密后包在 CMD_ENCODED 里。 */
 export const CMD_ENCODED = 0x1001;
 
-/** 我们声称支持的加密方案位掩码（厂商 app 发 15；go2rtc 发 0 也能收到加密媒体，看来只是建议值）。 */
-const SUPPORT_ENCRYPT = 15;
+/** miha v1.1.9 MissProtocol.buildAuthRequest 实测固定发 0，uuid 为空串。 */
+const SUPPORT_ENCRYPT = 0;
 
 export class MissClient {
   private readonly conn: PpppConnection;
@@ -40,8 +40,8 @@ export class MissClient {
 
   /** 认证：明文 JSON；UDP 可能丢包，2s 超时重发直至收到 AUTH_RES。 */
   async authenticate(clientPublicHex: string, signHex: string, timeoutMs: number): Promise<string> {
-    const json = '{"public_key":"' + clientPublicHex + '", "sign":"' + signHex
-      + '","uuid":"' + randomUuid() + '","support_encrypt":' + SUPPORT_ENCRYPT + '}';
+    const json = '{"public_key":"' + clientPublicHex + '","sign":"' + signHex
+      + '","uuid":"","support_encrypt":' + SUPPORT_ENCRYPT + '}';
     const body = utf8ToBytes(json);
     const deadline = Date.now() + timeoutMs;
     let attempts = 0;
@@ -76,10 +76,14 @@ export class MissClient {
     this.conn.sendCommand(CMD_ENCODED, MissClient.encrypt(key, inner));
   }
 
-  /** 请求开始视频（quality 0 auto / 1 sd / 2 hd / 3 full）。 */
+  /**
+   * 请求开始视频（quality "0" auto / "1" sd / "2" hd / "3" hd3）。
+   * miha v1.1.9 MissProtocol.buildVideoStart 用字符串：
+   * {"videoquality":"2","enableaudio":"0"}，数字值会被相机忽略导致不发媒体帧。
+   */
   startVideo(quality: number, audio: boolean): void {
     this.sendEncrypted(CMD_VIDEO_START,
-      '{"videoquality":' + quality + ',"enableaudio":' + (audio ? 1 : 0) + '}');
+      '{"videoquality":"' + quality + '","enableaudio":"' + (audio ? '1' : '0') + '"}');
   }
 
   stopVideo(): void {
